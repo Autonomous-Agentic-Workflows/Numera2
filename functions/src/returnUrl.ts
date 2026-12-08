@@ -1,9 +1,9 @@
-export interface ReturnUrlValidationOptions {
-  /** Exact allowed origins (scheme + host + port), e.g. https://app.example.com */
-  allowedOrigins: readonly string[];
-  /** When true, permits http://localhost:3000 only (dev). */
-  allowHttpLocalhostDev: boolean;
-}
+import {
+  isAllowedReturnUrlOrigin,
+  type ReturnUrlValidationOptions,
+} from "./allowedOrigins";
+
+export type { ReturnUrlValidationOptions };
 
 export type ReturnUrlValidationResult =
   | { ok: true; url: URL }
@@ -24,8 +24,7 @@ export function validateReturnUrl(
     return { ok: false };
   }
 
-  const allowed = new Set(options.allowedOrigins);
-  if (!allowed.has(url.origin)) {
+  if (!isAllowedReturnUrlOrigin(url.origin, options)) {
     return { ok: false };
   }
 

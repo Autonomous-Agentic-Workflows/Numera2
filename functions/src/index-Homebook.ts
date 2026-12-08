@@ -2,26 +2,17 @@ import { onRequest } from "firebase-functions/v2/https";
 import * as logger from "firebase-functions/logger";
 import { GoogleGenAI } from "@google/genai";
 import Stripe from "stripe";
+import {
+  buildReturnUrlValidationOptions,
+  isAllowedCorsOrigin,
+} from "./allowedOrigins";
 import { createOriginCors, withCors } from "./corsUtil";
 import { buildCheckoutRedirectUrls, validateReturnUrl } from "./returnUrl";
 
 const isProduction = process.env.NODE_ENV === "production";
 
-const httpsOrigins: string[] = [
-  // TODO: Add production frontend origin(s) before deploy.
-  // "https://your-production-domain.com",
-];
-
-const allowedOrigins: string[] = isProduction
-  ? [...httpsOrigins]
-  : ["http://localhost:3000", ...httpsOrigins];
-
-const corsHandler = createOriginCors(allowedOrigins);
-
-const returnUrlOptions = {
-  allowedOrigins,
-  allowHttpLocalhostDev: !isProduction,
-} as const;
+const corsHandler = createOriginCors(isAllowedCorsOrigin);
+const returnUrlOptions = buildReturnUrlValidationOptions(isProduction);
 
 // --- GEN AI FUNCTION ---
 // The secret "API_KEY" must be set in Firebase via `firebase functions:secrets:set API_KEY`

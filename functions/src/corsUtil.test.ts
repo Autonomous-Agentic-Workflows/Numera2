@@ -27,7 +27,9 @@ function mockResponse(): ServerResponse & {
 
 describe("withCors", () => {
   it("returns 403 and does not run handler when origin is rejected", () => {
-    const corsMiddleware = createOriginCors(["http://localhost:3000"]);
+    const corsMiddleware = createOriginCors(
+      (origin) => !origin || origin === "http://localhost:3000",
+    );
     const req = {
       method: "POST",
       headers: { origin: "https://evil.com" },

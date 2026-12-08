@@ -1,13 +1,14 @@
 import cors from "cors";
 
-export function createOriginCors(allowedOrigins: readonly string[]) {
-  const allowedOriginsSet = new Set(allowedOrigins);
+export function createOriginCors(
+  isOriginAllowed: (origin: string | undefined) => boolean,
+) {
   return cors({
     origin: (
       origin: string | undefined,
       callback: (err: Error | null, allow?: boolean) => void,
     ) => {
-      if (!origin || allowedOriginsSet.has(origin)) {
+      if (isOriginAllowed(origin)) {
         callback(null, true);
       } else {
         callback(new Error("Not allowed by CORS"));
