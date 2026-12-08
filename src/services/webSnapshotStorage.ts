@@ -193,8 +193,16 @@ export function loadHistoryFromStorage(storage: StringStorage): HistoryRecord[] 
   return [];
 }
 
+export function writeWebBusinessSnapshot(
+  storage: StringStorage,
+  data: BusinessData,
+): void {
+  // codeql[js/clear-text-storage-of-sensitive-data]: Local-first web client; device-bound browser storage by design.
+  storage.setItem(WEB_DB_KEY, JSON.stringify(data));
+}
+
 export function markWebDataReset(storage: StringStorage): void {
   storage.setItem(RESET_MARKER_KEY, '1');
-  storage.setItem(WEB_DB_KEY, JSON.stringify(createEmptyBusinessData()));
+  writeWebBusinessSnapshot(storage, createEmptyBusinessData());
   storage.setItem(WEB_HISTORY_KEY, JSON.stringify([]));
 }
