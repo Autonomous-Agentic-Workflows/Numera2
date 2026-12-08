@@ -19,6 +19,8 @@ firebase functions:secrets:set API_KEY
 ## Parameters
 
 - `APP_ORIGIN` — Production web origin for CORS and checkout `returnUrl` validation (e.g. `https://YOUR_PROJECT.web.app`). Defaults to empty until set.
+- `STRIPE_PRICE_ID` — Stripe Price ID for the Pro subscription (not a secret; must match webhook verification).
+- `STRIPE_ALLOW_NO_PAYMENT_REQUIRED` — Set to `true` only when trials should allow `payment_status: no_payment_required` on checkout completion (default `false`).
 
 ```bash
 firebase functions:config:set APP_ORIGIN="https://YOUR_PROJECT.web.app"
@@ -49,6 +51,12 @@ firebase deploy --only functions,firestore:rules
 ```
 
 Do **not** deploy from CI until security review and owner approval are complete.
+
+## Webhook ordering and idempotency
+
+- **Idempotency:** Each webhook marks `stripe_events/{eventId}` completed in the **same Firestore transaction** as entitlement updates. True duplicates return HTTP 200; transient failures return 5xx so Stripe retries.
+- **Checkout grants:** `checkout.session.completed` grants Pro only for `mode: subscription`, allowed payment status (`paid`, or `no_payment_required` when `STRIPE_ALLOW_NO_PAYMENT_REQUIRED=true`), matching `STRIPE_PRICE_ID`, and matching `client_reference_id` / `metadata.uid`.
+- **Out-of-order events:** Subscription lifecycle handlers **re-fetch the subscription from Stripe** before applying state. Entitlements also store `lastAppliedStripeEventCreated`; older `event.created` values do not regress newer entitlement state.
 
 ## Tests
 

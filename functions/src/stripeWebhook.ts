@@ -1,8 +1,11 @@
 import type { Request, Response } from "express";
 import type Stripe from "stripe";
-import type { EntitlementWriter } from "./entitlements";
-import { handleStripeEvent } from "./entitlements";
+import type { Firestore } from "firebase-admin/firestore";
 import { STRIPE_WEBHOOK_TOLERANCE_SEC } from "./config";
+import {
+  processVerifiedStripeWebhookEvent,
+} from "./stripeEventProcessor";
+import type { WebhookEntitlementConfig } from "./webhookEntitlementConfig";
 
 export type WebhookVerifyResult =
   | { ok: true; event: Stripe.Event }
@@ -35,19 +38,6 @@ export function verifyStripeWebhook(
   }
 }
 
-export async function processVerifiedStripeWebhook(
-  writer: EntitlementWriter,
-  event: Stripe.Event,
-): Promise<{ status: 200 | 409; body: string }> {
-  const claimed = await writer.claimStripeEvent(event.id);
-  if (!claimed) {
-    return { status: 409, body: "Already processed" };
-  }
-
-  await handleStripeEvent(writer, event);
-  return { status: 200, body: "OK" };
-}
-
 type RawRequest = Request & { rawBody?: Buffer };
 
 export async function handleStripeWebhookHttp(
@@ -56,7 +46,8 @@ export async function handleStripeWebhookHttp(
   deps: {
     stripe: Stripe;
     webhookSecret: string | undefined;
-    writer: EntitlementWriter;
+    db: Firestore;
+    config: WebhookEntitlementConfig;
   },
 ): Promise<void> {
   if (request.method !== "POST") {
@@ -76,9 +67,14 @@ export async function handleStripeWebhookHttp(
     return;
   }
 
-  const result = await processVerifiedStripeWebhook(
-    deps.writer,
+  const result = await processVerifiedStripeWebhookEvent(
+    deps.db,
+    deps.stripe,
     verified.event,
+    deps.config,
   );
   response.status(result.status).send(result.body);
 }
+
+// Re-export for tests that import the processor entrypoint from this module.
+export { processVerifiedStripeWebhookEvent as processVerifiedStripeWebhook } from "./stripeEventProcessor";

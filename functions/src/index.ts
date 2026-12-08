@@ -13,10 +13,14 @@ import {
   stripeWebhookSecret,
 } from "./config";
 import {
+  loadWebhookEntitlementConfig,
+  stripePriceIdParam,
+} from "./webhookEntitlementConfig";
+import {
   defaultAuthGuardDeps,
   requireAuthAndAppCheck,
 } from "./authGuard";
-import { createEntitlementWriter, ENTITLEMENTS_COLLECTION } from "./entitlements";
+import { ENTITLEMENTS_COLLECTION } from "./entitlements";
 import { handleStripeWebhookHttp } from "./stripeWebhook";
 
 if (admin.apps.length === 0) {
@@ -138,23 +142,28 @@ export const createStripeCheckoutSession = onRequest(
         }
 
         const { successUrl, cancelUrl } = buildCheckoutRedirectUrls(validated.url);
+        const configuredPriceId = stripePriceIdParam.value().trim();
+
+        const lineItems = configuredPriceId
+          ? [{ price: configuredPriceId, quantity: 1 }]
+          : [
+              {
+                price_data: {
+                  currency: "usd",
+                  product_data: {
+                    name: "Numera Pro Annual",
+                    description: "Unlimited PDF Exports & Cloud Sync",
+                  },
+                  unit_amount: 1000,
+                  recurring: { interval: "year" as const },
+                },
+                quantity: 1,
+              },
+            ];
 
         const session = await stripe.checkout.sessions.create({
           payment_method_types: ["card"],
-          line_items: [
-            {
-              price_data: {
-                currency: "usd",
-                product_data: {
-                  name: "Numera Pro Annual",
-                  description: "Unlimited PDF Exports & Cloud Sync",
-                },
-                unit_amount: 1000,
-                recurring: { interval: "year" },
-              },
-              quantity: 1,
-            },
-          ],
+          line_items: lineItems,
           mode: "subscription",
           client_reference_id: auth.uid,
           metadata: { uid: auth.uid },
@@ -184,12 +193,11 @@ export const stripeWebhook = onRequest(
     }
 
     const stripe = new Stripe(stripeKey, { apiVersion: "2023-10-16" });
-    const writer = createEntitlementWriter(db);
-
     await handleStripeWebhookHttp(request, response, {
       stripe,
       webhookSecret: stripeWebhookSecret.value(),
-      writer,
+      db,
+      config: loadWebhookEntitlementConfig(),
     });
   },
 );
