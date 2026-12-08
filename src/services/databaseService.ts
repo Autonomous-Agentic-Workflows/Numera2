@@ -109,6 +109,7 @@ export const saveSnapshot = async (data: BusinessData): Promise<void> => {
     if (shouldSkipPersistEmptySnapshot(storage, data)) {
       return;
     }
+    // Local-first snapshot on web (by design). lgtm[js/clear-text-storage-of-sensitive-data]
     localStorage.setItem(WEB_DB_KEY, JSON.stringify(data));
     return;
   }

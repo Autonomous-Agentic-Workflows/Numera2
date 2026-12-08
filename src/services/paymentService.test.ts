@@ -20,7 +20,10 @@ describe('openStripePaymentLink', () => {
     const result = openStripePaymentLink();
     assert.equal(result.opened, true);
     assert.equal(fakePopup.opener, null);
-    assert.ok(fakePopup.location.href.includes('stripe.com'));
+    assert.equal(
+      fakePopup.location.href,
+      'https://buy.stripe.com/3cI28saXW5BS6SoaOT1RC02',
+    );
   });
 
   it('reports blocked when popup is null', () => {
