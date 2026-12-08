@@ -59,3 +59,31 @@ export interface HistoryRecord {
   assets: number;
   liabilities: number;
 }
+
+export type RecurringFrequency =
+  | 'daily'
+  | 'weekly'
+  | 'biweekly'
+  | 'monthly'
+  | 'quarterly'
+  | 'annually';
+
+export interface RecurringTransaction {
+  id: string;
+  name: string;
+  amount: number;
+  type: 'INCOME' | 'EXPENSE';
+  frequency: RecurringFrequency;
+  startDate: string;
+  nextOccurrence: string;
+  isActive: boolean;
+  autoAdd: boolean;
+  lastProcessed?: string;
+}
+
+export interface TodoItem {
+  id: string;
+  text: string;
+  completed: boolean;
+  createdAt: string;
+}

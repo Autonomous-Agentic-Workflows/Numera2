@@ -1,40 +1,39 @@
 import { onRequest } from "firebase-functions/v2/https";
 import * as logger from "firebase-functions/logger";
 import { GoogleGenAI } from "@google/genai";
-import cors from "cors";
 import Stripe from "stripe";
+import { createOriginCors, withCors } from "./corsUtil";
+import { buildCheckoutRedirectUrls, validateReturnUrl } from "./returnUrl";
 
-// Initialize CORS handler with an explicit origin whitelist
-const allowedOrigins = [
-  "http://localhost:3000",
-  // Add your production frontend origins here, e.g.:
+const isProduction = process.env.NODE_ENV === "production";
+
+const httpsOrigins: string[] = [
+  // TODO: Add production frontend origin(s) before deploy.
   // "https://your-production-domain.com",
 ];
-const allowedOriginsSet = new Set(allowedOrigins);
 
-const corsHandler = cors({
-  origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
-    // Only allow requests from explicitly whitelisted origins
-    if (!origin || allowedOriginsSet.has(origin)) {
-      callback(null, true);
-    } else {
-      callback(new Error("Not allowed by CORS"));
-    }
-  },
-});
+const allowedOrigins: string[] = isProduction
+  ? [...httpsOrigins]
+  : ["http://localhost:3000", ...httpsOrigins];
+
+const corsHandler = createOriginCors(allowedOrigins);
+
+const returnUrlOptions = {
+  allowedOrigins,
+  allowHttpLocalhostDev: !isProduction,
+} as const;
+
 // --- GEN AI FUNCTION ---
 // The secret "API_KEY" must be set in Firebase via `firebase functions:secrets:set API_KEY`
 export const generateFinancialInsight = onRequest(
   { secrets: ["API_KEY"] },
   (request, response) => {
-    corsHandler(request, response, async () => {
-      // 1. Validate Request
+    withCors(corsHandler, request, response, async () => {
       if (request.method !== "POST") {
         response.status(405).send("Method Not Allowed");
         return;
       }
 
-      // 2. Initialize Client with Secret
       const apiKey = process.env.API_KEY;
       if (!apiKey) {
         logger.error("API_KEY secret is not set");
@@ -46,13 +45,12 @@ export const generateFinancialInsight = onRequest(
         const { calculations, bankBreakdown } = request.body;
 
         if (!calculations) {
-            response.status(400).json({ error: "Missing calculation data" });
-            return;
+          response.status(400).json({ error: "Missing calculation data" });
+          return;
         }
 
         const ai = new GoogleGenAI({ apiKey: apiKey });
 
-        // 3. Construct Prompt
         const prompt = `
           As a senior financial analyst, provide a brief, actionable executive summary (max 100 words) for a business with the following current snapshot:
           
@@ -72,21 +70,20 @@ export const generateFinancialInsight = onRequest(
           Focus on liquidity and solvency. Provide one key recommendation. Use a professional but direct tone.
         `;
 
-        // 4. Generate Content using gemini-2.5-flash
         const result = await ai.models.generateContent({
-          model: 'gemini-2.5-flash',
-          contents: prompt
+          model: "gemini-2.5-flash",
+          contents: prompt,
         });
 
-        // 5. Return Response
         response.json({ insight: result.text });
-
-      } catch (error: any) {
+      } catch (error: unknown) {
         logger.error("Gemini Error", error);
-        response.status(500).json({ error: error.message || "Failed to generate insight" });
+        const message =
+          error instanceof Error ? error.message : "Failed to generate insight";
+        response.status(500).json({ error: message });
       }
     });
-  }
+  },
 );
 
 // --- STRIPE PAYMENT FUNCTION ---
@@ -94,7 +91,7 @@ export const generateFinancialInsight = onRequest(
 export const createStripeCheckoutSession = onRequest(
   { secrets: ["STRIPE_SECRET_KEY"] },
   (request, response) => {
-    corsHandler(request, response, async () => {
+    withCors(corsHandler, request, response, async () => {
       if (request.method !== "POST") {
         response.status(405).send("Method Not Allowed");
         return;
@@ -108,47 +105,50 @@ export const createStripeCheckoutSession = onRequest(
       }
 
       try {
-        const stripe = new Stripe(stripeKey, { apiVersion: '2023-10-16' });
+        const stripe = new Stripe(stripeKey, { apiVersion: "2023-10-16" });
         const { returnUrl } = request.body;
 
-        // Validate returnUrl against allowed origins
-        if (!returnUrl || typeof returnUrl !== 'string') {
+        if (!returnUrl || typeof returnUrl !== "string") {
           response.status(400).json({ error: "Missing or invalid returnUrl" });
           return;
         }
 
-        const isValidOrigin = allowedOrigins.some(origin => returnUrl.startsWith(origin));
-        if (!isValidOrigin) {
+        const validated = validateReturnUrl(returnUrl, returnUrlOptions);
+        if (!validated.ok) {
           logger.warn(`Invalid returnUrl attempted: ${returnUrl}`);
           response.status(400).json({ error: "Invalid returnUrl" });
           return;
         }
 
+        const { successUrl, cancelUrl } = buildCheckoutRedirectUrls(validated.url);
+
         const session = await stripe.checkout.sessions.create({
-          payment_method_types: ['card'],
+          payment_method_types: ["card"],
           line_items: [
             {
               price_data: {
-                currency: 'usd',
+                currency: "usd",
                 product_data: {
-                  name: 'Numera Pro Annual',
-                  description: 'Unlimited PDF Exports & Cloud Sync',
+                  name: "Numera Pro Annual",
+                  description: "Unlimited PDF Exports & Cloud Sync",
                 },
-                unit_amount: 1000, // $10.00
+                unit_amount: 1000,
               },
               quantity: 1,
             },
           ],
-          mode: 'payment',
-          success_url: `${returnUrl}?session_id={CHECKOUT_SESSION_ID}`,
-          cancel_url: returnUrl,
+          mode: "payment",
+          success_url: successUrl,
+          cancel_url: cancelUrl,
         });
 
         response.json({ url: session.url });
-      } catch (error: any) {
+      } catch (error: unknown) {
         logger.error("Stripe Error", error);
-        response.status(500).json({ error: error.message || "Failed to create checkout session" });
+        const message =
+          error instanceof Error ? error.message : "Failed to create checkout session";
+        response.status(500).json({ error: message });
       }
     });
-  }
+  },
 );

@@ -33,7 +33,8 @@ import RecurringTransactions from './components/financial/RecurringTransactions'
 import ToolsModal from './components/ToolsModal';
 import { generateFinancialInsight } from './services/geminiService';
 import { APP_CONFIG } from './config/constants';
-import { initiateCheckout, getFormattedPrice } from './services/paymentService';
+import { openStripePaymentLink, getFormattedPrice } from './services/paymentService';
+import { fetchServerProEntitlement } from './services/entitlementService';
 import { triggerHaptic } from './services/hapticService';
 import { ImpactStyle } from '@capacitor/haptics';
 import { setupDatabase, loadSnapshot, saveSnapshot, saveHistoryRecord, getHistoryRecords } from './services/databaseService';
@@ -109,24 +110,27 @@ const LegalModal = ({ type, onClose }: { type: 'privacy' | 'terms', onClose: () 
 };
 
 // --- PAYWALL COMPONENT ---
-const PaywallModal = ({ onClose, onSuccess }: { onClose: () => void, onSuccess: () => void }) => {
+const PaywallModal = ({
+  onClose,
+  onPaymentLinkOpened,
+}: {
+  onClose: () => void;
+  onPaymentLinkOpened: () => void;
+}) => {
   const [loading, setLoading] = useState(false);
 
   const handleSubscribe = async () => {
     try {
         setLoading(true);
         await triggerHaptic(ImpactStyle.Heavy);
-        
-        // Simulating the checkout flow here. 
-        // If Stripe is configured, this will redirect away from the page.
-        // If Mock is configured, it will return success immediately.
-        const result = await initiateCheckout(APP_CONFIG.pricing.annualPrice, APP_CONFIG.pricing.currency);
-        
-        if (result.success) {
-            onSuccess();
+
+        const result = await openStripePaymentLink();
+
+        if (result.opened) {
+            onPaymentLinkOpened();
             onClose();
         } else {
-            throw new Error(result.error || "Payment initiation failed");
+            throw new Error(result.error || "Payment link could not be opened");
         }
     } catch (error) {
         console.error("Payment cancelled or failed", error);
@@ -272,6 +276,7 @@ function App() {
   const [isInitialized, setIsInitialized] = useState(false);
   const [data, setData] = useState<BusinessData>(INITIAL_DATA);
   const [isPro, setIsPro] = useState(false);
+  const [proActivationPending, setProActivationPending] = useState(false);
   const [history, setHistory] = useState<HistoryRecord[]>([]);
   
   // Freemium limits for FREE users
@@ -279,14 +284,16 @@ function App() {
   const FREE_AI_INSIGHTS_LIMIT = 1; // 1 free AI insight per month
   const FREE_ACCOUNTS_LIMIT = 3; // Max 3 bank accounts
 
-  const handleProUpgrade = () => {
-    setIsPro(true);
-    localStorage.setItem('numera_pro_status', 'true');
-    // Remove query param without refreshing to keep URL clean
+  const clearPaymentQueryParams = () => {
     if (window.history.pushState) {
-        const newurl = window.location.protocol + "//" + window.location.host + window.location.pathname;
-        window.history.pushState({path:newurl},'',newurl);
+      const newurl = window.location.protocol + "//" + window.location.host + window.location.pathname;
+      window.history.pushState({ path: newurl }, '', newurl);
     }
+  };
+
+  const handlePaymentLinkOpened = () => {
+  // TODO(security): Grant Pro only after fetchServerProEntitlement() confirms a server-written entitlement.
+    setProActivationPending(true);
   };
 
   // Reset AI insights counter monthly
@@ -323,31 +330,24 @@ function App() {
             setData(savedData);
           }
           
-          // 3. Load Pro Status (Local)
-          const savedProStatus = localStorage.getItem('numera_pro_status');
-          if (savedProStatus === 'true') {
-            setIsPro(true);
-          }
+          // 3. Pro entitlement — server-verified only (no localStorage / URL grants).
+          const serverPro = await fetchServerProEntitlement();
+          setIsPro(serverPro);
 
-          // 4. Check for Stripe Redirects (Success or Cancel)
+          // 4. Stripe return params: informational only until webhook entitlements exist.
           const params = new URLSearchParams(window.location.search);
           const paymentSuccess = params.get('payment_success');
+          const sessionId = params.get('session_id');
           const paymentCanceled = params.get('payment_canceled');
 
-          if (paymentSuccess === 'true') {
-             setIsPro(true);
-             localStorage.setItem('numera_pro_status', 'true');
-             alert("Thank you! Pro features have been unlocked successfully.");
+          if (paymentSuccess === 'true' || sessionId) {
+            setProActivationPending(true);
           } else if (paymentCanceled === 'true') {
              alert("Payment was canceled. No charges were made.");
           }
 
-          // Clean URL parameters if present
-          if (paymentSuccess || paymentCanceled) {
-             if (window.history.pushState) {
-                 const newurl = window.location.protocol + "//" + window.location.host + window.location.pathname;
-                 window.history.pushState({path:newurl},'',newurl);
-             }
+          if (paymentSuccess || sessionId || paymentCanceled) {
+            clearPaymentQueryParams();
           }
 
           // 5. Load History
@@ -594,7 +594,7 @@ function App() {
       {showPaywall && (
         <PaywallModal 
             onClose={() => setShowPaywall(false)} 
-            onSuccess={handleProUpgrade} 
+            onPaymentLinkOpened={handlePaymentLinkOpened}
         />
       )}
 
@@ -621,6 +621,11 @@ function App() {
                 {APP_CONFIG.branding.name}
               </h1>
               {isPro && <div className="bg-black text-white px-2 py-0.5 text-xs font-bold uppercase rounded-sm flex items-center gap-1"><Crown size={12}/> PRO</div>}
+              {!isPro && proActivationPending && (
+                <div className="bg-amber-100 text-amber-900 border-2 border-amber-600 px-2 py-0.5 text-xs font-bold uppercase rounded-sm">
+                  Payment received — activation pending
+                </div>
+              )}
             </div>
             <p className="text-sm md:text-lg font-medium text-black">{APP_CONFIG.branding.description}</p>
           </div>
