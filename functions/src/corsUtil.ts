@@ -1,5 +1,4 @@
 import cors from "cors";
-import type { Request, Response } from "express";
 
 export function createOriginCors(allowedOrigins: readonly string[]) {
   const allowedOriginsSet = new Set(allowedOrigins);
@@ -17,10 +16,21 @@ export function createOriginCors(allowedOrigins: readonly string[]) {
   });
 }
 
+type CorsMiddleware = ReturnType<typeof createOriginCors>;
+type CorsRequest = Parameters<CorsMiddleware>[0];
+type CorsResponse = Parameters<CorsMiddleware>[1];
+
+/** Subset used by `withCors`; compatible with Express and Firebase HTTPS responses. */
+export type HttpResponse = CorsResponse & {
+  headersSent: boolean;
+  status(code: number): HttpResponse;
+  json(body: unknown): unknown;
+};
+
 export function withCors(
-  corsMiddleware: ReturnType<typeof createOriginCors>,
-  request: Request,
-  response: Response,
+  corsMiddleware: CorsMiddleware,
+  request: CorsRequest,
+  response: HttpResponse,
   handler: () => void | Promise<void>,
 ): void {
   corsMiddleware(request, response, (err?: Error) => {

@@ -57,6 +57,17 @@ describe("evaluateCheckoutSessionForProGrant", () => {
     }
   });
 
+  it("rejects no_payment_required when STRIPE_ALLOW_NO_PAYMENT_REQUIRED is off", () => {
+    const decision = evaluateCheckoutSessionForProGrant(
+      validSession({ payment_status: "no_payment_required" }),
+      config,
+    );
+    assert.equal(decision.grant, false);
+    if (!decision.grant) {
+      assert.equal(decision.reason, "unpaid");
+    }
+  });
+
   it("rejects wrong Stripe price id", () => {
     const decision = evaluateCheckoutSessionForProGrant(
       validSession({

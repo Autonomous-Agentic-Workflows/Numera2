@@ -20,7 +20,7 @@ firebase functions:secrets:set API_KEY
 
 - `APP_ORIGIN` — Production web origin for CORS and checkout `returnUrl` validation (e.g. `https://YOUR_PROJECT.web.app`). Defaults to empty until set.
 - `STRIPE_PRICE_ID` — Stripe Price ID for the Pro subscription (not a secret; must match webhook verification).
-- `STRIPE_ALLOW_NO_PAYMENT_REQUIRED` — Set to `true` only when trials should allow `payment_status: no_payment_required` on checkout completion (default `false`).
+- `STRIPE_ALLOW_NO_PAYMENT_REQUIRED` — Defaults to **`false`**. Leave it off unless a trial flow is explicitly approved; when off, `no_payment_required` checkout sessions are rejected and do not grant Pro.
 
 ```bash
 firebase functions:config:set APP_ORIGIN="https://YOUR_PROJECT.web.app"

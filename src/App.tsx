@@ -630,7 +630,7 @@ function App() {
               {isPro && <div className="bg-black text-white px-2 py-0.5 text-xs font-bold uppercase rounded-sm flex items-center gap-1"><Crown size={12}/> PRO</div>}
               {!isPro && proActivationPending && (
                 <div className="bg-amber-100 text-amber-900 border-2 border-amber-600 px-2 py-0.5 text-xs font-bold uppercase rounded-sm">
-                  Payment received — activation pending
+                  If you completed checkout, Pro will activate once your payment is confirmed
                 </div>
               )}
             </div>
