@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { Decimal } from 'decimal.js';
 import { 
   ArrowRightLeft, 
   Wallet, 
@@ -37,22 +36,19 @@ import { openStripePaymentLink, getFormattedPrice } from './services/paymentServ
 import { fetchServerProEntitlement } from './services/entitlementService';
 import { triggerHaptic } from './services/hapticService';
 import { ImpactStyle } from '@capacitor/haptics';
-import { setupDatabase, loadSnapshot, saveSnapshot, saveHistoryRecord, getHistoryRecords } from './services/databaseService';
+import {
+  setupDatabase,
+  loadSnapshot,
+  saveSnapshot,
+  saveHistoryRecord,
+  getHistoryRecords,
+  resetAllLocalData,
+} from './services/databaseService';
+import { createEmptyBusinessData } from './services/webSnapshotStorage';
+import { calculateBusinessMetrics, splitBusinessLists } from './utils/businessCalculations';
 import { processPendingRecurring } from './services/recurringService';
 
-const INITIAL_DATA: BusinessData = {
-  transactions: [
-    { id: 'ar1', name: 'Pending Invoice #1024', amount: 8500, type: 'INCOME', date_occurred: new Date().toISOString() },
-    { id: 'ar2', name: 'Consulting Retainer', amount: 3200, type: 'INCOME', date_occurred: new Date().toISOString() },
-    { id: 'ap1', name: 'Office Rent', amount: 2200, type: 'EXPENSE', date_occurred: new Date().toISOString() },
-    { id: 'ap2', name: 'SaaS Subscriptions', amount: 450, type: 'EXPENSE', date_occurred: new Date().toISOString() },
-  ],
-  accounts: [
-    { id: 'cc1', name: 'Business Amex', bankName: 'Amex', type: AccountType.CREDIT, amount: 1850 },
-    { id: '1', name: 'Operating', bankName: 'Chase', type: AccountType.CHECKING, amount: 28000 },
-    { id: '2', name: 'Tax Savings', bankName: 'Chase', type: AccountType.SAVINGS, amount: 12000 },
-  ]
-};
+const EMPTY_DATA = createEmptyBusinessData();
 
 // --- LEGAL MODAL COMPONENT ---
 const LegalModal = ({ type, onClose }: { type: 'privacy' | 'terms', onClose: () => void }) => {
@@ -274,7 +270,7 @@ const HistoryModal = ({ onClose, history }: { onClose: () => void, history: Hist
 // --- MAIN APP COMPONENT ---
 function App() {
   const [isInitialized, setIsInitialized] = useState(false);
-  const [data, setData] = useState<BusinessData>(INITIAL_DATA);
+  const [data, setData] = useState<BusinessData>(EMPTY_DATA);
   const [isPro, setIsPro] = useState(false);
   const [proActivationPending, setProActivationPending] = useState(false);
   const [history, setHistory] = useState<HistoryRecord[]>([]);
@@ -328,6 +324,8 @@ function App() {
           const savedData = await loadSnapshot();
           if (savedData) {
             setData(savedData);
+          } else {
+            setData(createEmptyBusinessData());
           }
           
           // 3. Pro entitlement — server-verified only (no localStorage / URL grants).
@@ -398,51 +396,19 @@ function App() {
     }
   }, [data, isInitialized]);
 
-  // Derived State
-  const accountsReceivable = data.transactions.filter(t => t.type === 'INCOME');
-  const accountsPayable = data.transactions.filter(t => t.type === 'EXPENSE');
-  const bankAccounts = data.accounts.filter(a => a.type !== AccountType.CREDIT);
-  const creditCards = data.accounts.filter(a => a.type === AccountType.CREDIT);
+  const {
+    accountsReceivable,
+    accountsPayable,
+    bankAccounts,
+    creditCards,
+    monthlyOverhead,
+    annualOverhead,
+  } = useMemo(() => splitBusinessLists(data), [data]);
 
-  // Calculations
-  const calculations: CalculationResult = useMemo(() => {
-    const sumItems = (items: {amount: number}[]) => 
-      items.reduce((acc, i) => acc.plus(new Decimal(i.amount || 0)), new Decimal(0));
-
-    const totalAR = sumItems(accountsReceivable);
-    const totalAP = sumItems(accountsPayable);
-    const totalCredit = sumItems(creditCards);
-    const totalBank = sumItems(bankAccounts);
-
-    const bankBreakdown: Record<string, number> = {};
-    bankAccounts.forEach(acc => {
-      const name = acc.bankName || 'Other';
-      const current = new Decimal(bankBreakdown[name] || 0);
-      bankBreakdown[name] = current.plus(acc.amount || 0).toNumber();
-    });
-
-    const netReceivables = totalAR.minus(totalAP);
-    const netBank = totalBank.minus(totalCredit);
-    
-    const bneStrict = netReceivables.minus(netBank);
-    const bneEquity = netReceivables.plus(netBank);
-
-    const bne = useStrictFormula ? bneStrict : bneEquity;
-    const operator = useStrictFormula ? '-' : '+';
-    const bneFormulaStr = `(AR - AP) ${operator} (B - C)`;
-
-    return {
-      totalAR: totalAR.toNumber(),
-      totalAP: totalAP.toNumber(),
-      totalCredit: totalCredit.toNumber(),
-      totalBank: totalBank.toNumber(),
-      bankBreakdown,
-      netReceivables: netReceivables.toNumber(),
-      netBank: netBank.toNumber(),
-      bne: bne.toNumber(),
-      bneFormulaStr
-    };
-  }, [accountsReceivable, accountsPayable, creditCards, bankAccounts, useStrictFormula]);
+  const calculations: CalculationResult = useMemo(
+    () => calculateBusinessMetrics(data, useStrictFormula),
+    [data, useStrictFormula],
+  );
 
   // Handlers
   const handleUpdateTransactions = (type: 'INCOME' | 'EXPENSE', items: FinancialItem[]) => {
@@ -454,6 +420,14 @@ function App() {
     })) as Transaction[];
     
     setData(prev => ({ ...prev, transactions: [...others, ...updated] }));
+  };
+
+  const handleUpdateMonthly = (items: FinancialItem[]) => {
+    setData((prev) => ({ ...prev, monthlyOverhead: items }));
+  };
+
+  const handleUpdateAnnual = (items: FinancialItem[]) => {
+    setData((prev) => ({ ...prev, annualOverhead: items }));
   };
 
   const handleUpdateBanks = (items: BankAccount[]) => {
@@ -541,10 +515,9 @@ function App() {
   const handleClearData = async () => {
     await triggerHaptic(ImpactStyle.Heavy);
     if (window.confirm("Are you sure you want to clear all data? This cannot be undone.")) {
-      setData({ transactions: [], accounts: [] });
-      if (Capacitor.getPlatform() === 'web') {
-        localStorage.removeItem('numera_web_db');
-      }
+      await resetAllLocalData();
+      setData(createEmptyBusinessData());
+      setHistory([]);
     }
   };
 
@@ -771,10 +744,22 @@ function App() {
               onUpdate={(items) => handleUpdateTransactions('INCOME', items)}
               icon={<ArrowRightLeft className="text-black" size={24} />}
             />
-             <FinancialInput
-              title="Accounts Payable"
+            <FinancialInput
+              title="Accounts Payable (One-Off)"
               items={accountsPayable}
               onUpdate={(items) => handleUpdateTransactions('EXPENSE', items)}
+              icon={<Wallet className="text-black" size={24} />}
+            />
+            <FinancialInput
+              title="Monthly Overhead"
+              items={monthlyOverhead}
+              onUpdate={handleUpdateMonthly}
+              icon={<Wallet className="text-brand-blue" size={24} />}
+            />
+            <FinancialInput
+              title="Annual Overhead"
+              items={annualOverhead}
+              onUpdate={handleUpdateAnnual}
               icon={<Wallet className="text-black" size={24} />}
             />
           </div>

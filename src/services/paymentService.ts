@@ -9,14 +9,21 @@ export interface PaymentLinkOpenResult {
 }
 
 /**
- * Opens the Stripe payment link in a new tab. Entitlement must be verified server-side separately.
+ * Opens the Stripe payment link in a new tab with opener isolation.
+ * Uses a same-origin blank window first so success is detectable without noopener.
  */
-export const openStripePaymentLink = async (): Promise<PaymentLinkOpenResult> => {
+export const openStripePaymentLink = (): PaymentLinkOpenResult => {
   try {
-    const popup = window.open(STRIPE_PAYMENT_LINK, '_blank', 'noopener,noreferrer');
-    if (popup === null) {
+    const popup = globalThis.open('about:blank', '_blank');
+    if (popup === null || typeof popup.closed === 'undefined') {
       return { opened: false, error: 'Popup blocked. Allow popups and try again.' };
     }
+    try {
+      popup.opener = null;
+    } catch {
+      // Still navigate; isolation is best-effort before cross-origin navigation.
+    }
+    popup.location.href = STRIPE_PAYMENT_LINK;
     return { opened: true };
   } catch (error) {
     console.error('Payment Error:', error);

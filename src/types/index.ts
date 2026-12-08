@@ -19,6 +19,7 @@ export interface BankAccount extends FinancialItem {
 export interface Transaction extends FinancialItem {
   type: 'INCOME' | 'EXPENSE';
   date_occurred: string;
+  linkedDocId?: string;
 }
 
 export interface BudgetTargets {
@@ -27,9 +28,26 @@ export interface BudgetTargets {
   creditTarget: number;
 }
 
+export interface PricingItem {
+  id: string;
+  name: string;
+  supplierCost: number;
+  freightCost: number;
+  markupPercent: number;
+}
+
+export interface BusinessDocument {
+  id: string;
+  [key: string]: unknown;
+}
+
 export interface BusinessData {
   transactions: Transaction[];
   accounts: BankAccount[];
+  monthlyOverhead: FinancialItem[];
+  annualOverhead: FinancialItem[];
+  targets: BudgetTargets;
+  pricingSheet: PricingItem[];
 }
 
 export interface CalculationResult {

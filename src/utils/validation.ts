@@ -21,6 +21,10 @@ export const validateFinancialData = (data: BusinessData): boolean => {
   if (!data || typeof data !== 'object') return false;
   if (!Array.isArray(data.transactions)) return false;
   if (!Array.isArray(data.accounts)) return false;
+  if (!Array.isArray(data.monthlyOverhead)) return false;
+  if (!Array.isArray(data.annualOverhead)) return false;
+  if (!Array.isArray(data.pricingSheet)) return false;
+  if (!data.targets || typeof data.targets !== 'object') return false;
   return true;
 };
 
