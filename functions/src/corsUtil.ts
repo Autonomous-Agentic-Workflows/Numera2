@@ -1,4 +1,5 @@
 import cors from "cors";
+import type { Request, Response } from "express";
 
 export function createOriginCors(allowedOrigins: readonly string[]) {
   const allowedOriginsSet = new Set(allowedOrigins);
@@ -16,12 +17,10 @@ export function createOriginCors(allowedOrigins: readonly string[]) {
   });
 }
 
-type CorsMiddleware = ReturnType<typeof createOriginCors>;
-
 export function withCors(
-  corsMiddleware: CorsMiddleware,
-  request: Parameters<CorsMiddleware>[0],
-  response: Parameters<CorsMiddleware>[1],
+  corsMiddleware: ReturnType<typeof createOriginCors>,
+  request: Request,
+  response: Response,
   handler: () => void | Promise<void>,
 ): void {
   corsMiddleware(request, response, (err?: Error) => {

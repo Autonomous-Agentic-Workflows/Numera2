@@ -1,37 +1,72 @@
 import { APP_CONFIG } from '@/config/constants';
+import { getAppCheckToken } from '@/services/appCheckService';
+import { getIdToken } from '@/services/authService';
 
-const STRIPE_PAYMENT_LINK = 'https://buy.stripe.com/3cI28saXW5BS6SoaOT1RC02';
+const DEFAULT_CHECKOUT_PATH = '/api/createStripeCheckoutSession';
 
-export interface PaymentLinkOpenResult {
-  /** Payment tab/window was opened; does not mean payment completed or Pro is granted. */
-  opened: boolean;
+function checkoutEndpoint(): string {
+  const configured = import.meta.env.VITE_CHECKOUT_FUNCTION_URL;
+  if (typeof configured === 'string' && configured.length > 0) {
+    return configured;
+  }
+  return DEFAULT_CHECKOUT_PATH;
+}
+
+export interface CheckoutSessionResult {
+  /** Checkout redirect URL when the server created a session. */
+  url?: string;
+  success: boolean;
   error?: string;
 }
 
 /**
- * Opens the Stripe payment link in a new tab. Entitlement must be verified server-side separately.
+ * Creates a server-side Stripe Checkout Session (auth + App Check required).
  */
-export const openStripePaymentLink = async (): Promise<PaymentLinkOpenResult> => {
+export const createServerCheckoutSession = async (): Promise<CheckoutSessionResult> => {
   try {
-    const popup = window.open(STRIPE_PAYMENT_LINK, '_blank', 'noopener,noreferrer');
-    if (popup === null) {
-      return { opened: false, error: 'Popup blocked. Allow popups and try again.' };
+    const idToken = await getIdToken();
+    const appCheckToken = await getAppCheckToken();
+
+    if (!idToken || !appCheckToken) {
+      return { success: false, error: 'Sign-in and App Check are required.' };
     }
-    return { opened: true };
+
+    const returnUrl = window.location.origin + window.location.pathname;
+
+    const response = await fetch(checkoutEndpoint(), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+        'X-Firebase-AppCheck': appCheckToken,
+      },
+      body: JSON.stringify({ returnUrl }),
+    });
+
+    if (response.status === 401 || response.status === 403) {
+      return { success: false, error: 'Checkout is not authorized.' };
+    }
+
+    if (!response.ok) {
+      return { success: false, error: 'Could not start checkout.' };
+    }
+
+    const payload = (await response.json()) as { url?: string };
+    if (!payload.url) {
+      return { success: false, error: 'Checkout URL missing from server.' };
+    }
+
+    window.location.assign(payload.url);
+    return { success: true, url: payload.url };
   } catch (error) {
     console.error('Payment Error:', error);
-    return { opened: false, error: 'Failed to open payment window.' };
+    return { success: false, error: 'Failed to start checkout.' };
   }
 };
 
-/** @deprecated Use openStripePaymentLink; kept for call sites migrating off mock checkout. */
-export const initiateCheckout = async (
-  _amount: number,
-  _currency: string = 'USD',
-): Promise<PaymentLinkOpenResult> => {
-  void _amount;
-  void _currency;
-  return openStripePaymentLink();
+/** @deprecated Use createServerCheckoutSession. */
+export const initiateCheckout = async (): Promise<CheckoutSessionResult> => {
+  return createServerCheckoutSession();
 };
 
 export const getFormattedPrice = () => {

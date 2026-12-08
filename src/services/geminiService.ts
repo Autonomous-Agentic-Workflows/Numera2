@@ -1,4 +1,6 @@
 import { CalculationResult } from "@/types";
+import { getAppCheckToken } from "@/services/appCheckService";
+import { getIdToken } from "@/services/authService";
 
 // We use a relative path here. Firebase Hosting handles the rewrite to the Cloud Function.
 // This prevents CORS issues and manages environment URLs automatically.
@@ -10,10 +12,18 @@ export const generateFinancialInsight = async (
 ): Promise<string> => {
   
   try {
+    const idToken = await getIdToken();
+    const appCheckToken = await getAppCheckToken();
+    if (!idToken || !appCheckToken) {
+      throw new Error("Authentication required for AI insights");
+    }
+
     const response = await fetch(FUNCTION_ENDPOINT, {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+            'X-Firebase-AppCheck': appCheckToken,
         },
         body: JSON.stringify({
             calculations: data,

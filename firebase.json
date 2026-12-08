@@ -1,4 +1,10 @@
 {
+  "functions": {
+    "source": "functions"
+  },
+  "firestore": {
+    "rules": "firestore.rules"
+  },
   "hosting": {
     "public": "dist",
     "ignore": [
@@ -18,6 +24,18 @@
       }
     ],
     "rewrites": [
+      {
+        "source": "/api/generateFinancialInsight",
+        "function": "generateFinancialInsight"
+      },
+      {
+        "source": "/api/createStripeCheckoutSession",
+        "function": "createStripeCheckoutSession"
+      },
+      {
+        "source": "/api/stripeWebhook",
+        "function": "stripeWebhook"
+      },
       {
         "source": "**",
         "destination": "/index.html"
