@@ -27,21 +27,10 @@ import { Capacitor } from '@capacitor/core';
 import { Keyboard } from '@capacitor/keyboard';
 
 import { FinancialItem, BusinessData, CalculationResult, BankAccount, AccountType, Transaction, HistoryRecord } from './types';
-<<<<<<<< HEAD:src/App.tsx
 import FinancialInput from './components/financial/FinancialInput';
 import BankInput from './components/financial/BankInput';
 import RecurringTransactions from './components/financial/RecurringTransactions';
 import ToolsModal from './components/ToolsModal';
-========
-import FinancialInput from './components/FinancialInput';
-import BankInput from './components/BankInput';
-import RecurringTransactions from './components/RecurringTransactions';
-import TodoList from './components/TodoList';
-import ToolsMenu from './components/ToolsMenu';
-import PricingSheet from './components/PricingSheet';
-import HourlyRateCalculator from './components/HourlyRateCalculator';
-import CashFlowForecast from './components/CashFlowForecast';
->>>>>>>> 77ba376b604355ede97c1706d992f9306b3b7b4a:App.tsx
 import { generateFinancialInsight } from './services/geminiService';
 import { APP_CONFIG } from './config/constants';
 import { initiateCheckout, getFormattedPrice } from './services/paymentService';
@@ -399,14 +388,7 @@ function App() {
   const [showPaywall, setShowPaywall] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [showRecurring, setShowRecurring] = useState(false);
-<<<<<<<< HEAD:src/App.tsx
   const [showTools, setShowTools] = useState(false);
-========
-  const [showTodo, setShowTodo] = useState(false);
-  const [showPricing, setShowPricing] = useState(false);
-  const [showHourlyRate, setShowHourlyRate] = useState(false);
-  const [showCashForecast, setShowCashForecast] = useState(false);
->>>>>>>> 77ba376b604355ede97c1706d992f9306b3b7b4a:App.tsx
   const [legalView, setLegalView] = useState<'privacy' | 'terms' | null>(null);
 
   // Persistence: Auto-save when data changes
@@ -660,7 +642,6 @@ function App() {
                  <RefreshCcw size={18} />
                  Recurring
                </button>
-<<<<<<<< HEAD:src/App.tsx
                <button
                  onClick={() => setShowTools(true)}
                  className="flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-3 bg-green-600 text-white font-bold uppercase text-sm border-2 border-black hover:bg-green-700 transition-all"
@@ -668,16 +649,6 @@ function App() {
                  <Wrench size={18} />
                  Tools
                </button>
-========
-               <ToolsMenu 
-                 onToolSelect={(tool) => {
-                   if (tool === 'todo') setShowTodo(true);
-                   else if (tool === 'pricing') setShowPricing(true);
-                   else if (tool === 'hourly') setShowHourlyRate(true);
-                   else if (tool === 'forecast') setShowCashForecast(true);
-                 }}
-               />
->>>>>>>> 77ba376b604355ede97c1706d992f9306b3b7b4a:App.tsx
                <button
                  onClick={handleLogBalance}
                  className="flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-3 bg-black text-white font-bold uppercase text-sm border-2 border-transparent hover:bg-brand-blue hover:shadow-swiss transition-all"
@@ -881,40 +852,11 @@ function App() {
           />
         )}
 
-<<<<<<<< HEAD:src/App.tsx
         {showTools && (
           <ToolsModal
             isPro={isPro}
             onUpgradeClick={() => { setShowTools(false); setShowPaywall(true); }}
             onClose={() => setShowTools(false)}
-========
-        {showTodo && (
-          <TodoList
-            isPro={isPro}
-            onUpgradeClick={() => { setShowTodo(false); setShowPaywall(true); }}
-            onClose={() => setShowTodo(false)}
-          />
-        )}
-
-        {showPricing && (
-          <PricingSheet
-            onClose={() => setShowPricing(false)}
-          />
-        )}
-
-        {showHourlyRate && (
-          <HourlyRateCalculator
-            onClose={() => setShowHourlyRate(false)}
-          />
-        )}
-
-        {showCashForecast && (
-          <CashFlowForecast
-            currentBNE={result.bne}
-            isPro={isPro}
-            onUpgradeClick={() => { setShowCashForecast(false); setShowPaywall(true); }}
-            onClose={() => setShowCashForecast(false)}
->>>>>>>> 77ba376b604355ede97c1706d992f9306b3b7b4a:App.tsx
           />
         )}
 

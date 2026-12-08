@@ -22,16 +22,6 @@ export default defineConfig(({ mode }) => {
       resolve: {
         alias: {
           '@': path.resolve(__dirname, './src'),
-<<<<<<< HEAD
-          '@/components': path.resolve(__dirname, './src/components'),
-          '@/services': path.resolve(__dirname, './src/services'),
-          '@/utils': path.resolve(__dirname, './src/utils'),
-          '@/hooks': path.resolve(__dirname, './src/hooks'),
-          '@/types': path.resolve(__dirname, './src/types'),
-          '@/config': path.resolve(__dirname, './src/config'),
-          '@/styles': path.resolve(__dirname, './src/styles'),
-=======
->>>>>>> 77ba376b604355ede97c1706d992f9306b3b7b4a
         }
       },
       build: {

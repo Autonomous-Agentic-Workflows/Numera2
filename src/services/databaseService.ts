@@ -1,12 +1,8 @@
 
 import { Capacitor } from '@capacitor/core';
 import { CapacitorSQLite, SQLiteConnection, SQLiteDBConnection } from '@capacitor-community/sqlite';
-<<<<<<<< HEAD:src/services/databaseService.ts
 import { BusinessData, Transaction, BankAccount, AccountType, HistoryRecord } from '@/types';
 import { validateFinancialData } from '@/utils/validation';
-========
-import { BusinessData, Transaction, BankAccount, AccountType, HistoryRecord } from '../types';
->>>>>>>> 77ba376b604355ede97c1706d992f9306b3b7b4a:services/databaseService.ts
 
 let sqlite: SQLiteConnection;
 let db: SQLiteDBConnection;

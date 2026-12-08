@@ -1,6 +1,5 @@
 {
   "compilerOptions": {
-<<<<<<< HEAD
     "module": "commonjs",
     "noImplicitReturns": true,
     "noUnusedLocals": true,
@@ -14,28 +13,6 @@
     "skipLibCheck": true
   },
   "compileOnSave": true,
-  "include": [
-    "src"
-  ],
-  "exclude": [
-    "node_modules"
-  ]
-=======
-    "target": "ES2020",
-    "module": "commonjs",
-    "lib": ["ES2020"],
-    "declaration": true,
-    "outDir": "./lib",
-    "rootDir": "./src",
-    "strict": true,
-    "esModuleInterop": true,
-    "skipLibCheck": true,
-    "forceConsistentCasingInFileNames": true,
-    "resolveJsonModule": true,
-    "sourceMap": true,
-    "declaration": true
-  },
-  "include": ["src/**/*"],
+  "include": ["src"],
   "exclude": ["node_modules"]
->>>>>>> 77ba376b604355ede97c1706d992f9306b3b7b4a
 }

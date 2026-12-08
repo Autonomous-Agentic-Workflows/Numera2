@@ -32,20 +32,12 @@ const logger = __importStar(require("firebase-functions/logger"));
 const genai_1 = require("@google/genai");
 const cors_1 = __importDefault(require("cors"));
 const stripe_1 = __importDefault(require("stripe"));
-<<<<<<< HEAD
-// Initialize CORS handler to allow requests from any domain
-const corsHandler = (0, cors_1.default)({ origin: true });
-=======
-// Initialize CORS handler with an explicit origin whitelist
 const allowedOrigins = [
     "http://localhost:3000",
-    // Add your production frontend origins here, e.g.:
-    // "https://your-production-domain.com",
 ];
 const allowedOriginsSet = new Set(allowedOrigins);
 const corsHandler = (0, cors_1.default)({
     origin: (origin, callback) => {
-        // Only allow requests from explicitly whitelisted origins
         if (!origin || allowedOriginsSet.has(origin)) {
             callback(null, true);
         }
@@ -54,17 +46,12 @@ const corsHandler = (0, cors_1.default)({
         }
     },
 });
->>>>>>> 77ba376b604355ede97c1706d992f9306b3b7b4a
-// --- GEN AI FUNCTION ---
-// The secret "API_KEY" must be set in Firebase via `firebase functions:secrets:set API_KEY`
 exports.generateFinancialInsight = (0, https_1.onRequest)({ secrets: ["API_KEY"] }, (request, response) => {
     corsHandler(request, response, async () => {
-        // 1. Validate Request
         if (request.method !== "POST") {
             response.status(405).send("Method Not Allowed");
             return;
         }
-        // 2. Initialize Client with Secret
         const apiKey = process.env.API_KEY;
         if (!apiKey) {
             logger.error("API_KEY secret is not set");
@@ -78,7 +65,6 @@ exports.generateFinancialInsight = (0, https_1.onRequest)({ secrets: ["API_KEY"]
                 return;
             }
             const ai = new genai_1.GoogleGenAI({ apiKey: apiKey });
-            // 3. Construct Prompt
             const prompt = `
           As a senior financial analyst, provide a brief, actionable executive summary (max 100 words) for a business with the following current snapshot:
           
@@ -97,12 +83,10 @@ exports.generateFinancialInsight = (0, https_1.onRequest)({ secrets: ["API_KEY"]
           
           Focus on liquidity and solvency. Provide one key recommendation. Use a professional but direct tone.
         `;
-            // 4. Generate Content using gemini-2.5-flash
             const result = await ai.models.generateContent({
                 model: 'gemini-2.5-flash',
                 contents: prompt
             });
-            // 5. Return Response
             response.json({ insight: result.text });
         }
         catch (error) {
@@ -111,8 +95,6 @@ exports.generateFinancialInsight = (0, https_1.onRequest)({ secrets: ["API_KEY"]
         }
     });
 });
-// --- STRIPE PAYMENT FUNCTION ---
-// The secret "STRIPE_SECRET_KEY" must be set via `firebase functions:secrets:set STRIPE_SECRET_KEY`
 exports.createStripeCheckoutSession = (0, https_1.onRequest)({ secrets: ["STRIPE_SECRET_KEY"] }, (request, response) => {
     corsHandler(request, response, async () => {
         if (request.method !== "POST") {
@@ -128,9 +110,6 @@ exports.createStripeCheckoutSession = (0, https_1.onRequest)({ secrets: ["STRIPE
         try {
             const stripe = new stripe_1.default(stripeKey, { apiVersion: '2023-10-16' });
             const { returnUrl } = request.body;
-<<<<<<< HEAD
-=======
-            // Validate returnUrl against allowed origins
             if (!returnUrl || typeof returnUrl !== 'string') {
                 response.status(400).json({ error: "Missing or invalid returnUrl" });
                 return;
@@ -141,7 +120,6 @@ exports.createStripeCheckoutSession = (0, https_1.onRequest)({ secrets: ["STRIPE
                 response.status(400).json({ error: "Invalid returnUrl" });
                 return;
             }
->>>>>>> 77ba376b604355ede97c1706d992f9306b3b7b4a
             const session = await stripe.checkout.sessions.create({
                 payment_method_types: ['card'],
                 line_items: [
@@ -152,19 +130,14 @@ exports.createStripeCheckoutSession = (0, https_1.onRequest)({ secrets: ["STRIPE
                                 name: 'Numera Pro Annual',
                                 description: 'Unlimited PDF Exports & Cloud Sync',
                             },
-                            unit_amount: 1000, // $10.00
+                            unit_amount: 1000,
                         },
                         quantity: 1,
                     },
                 ],
                 mode: 'payment',
-<<<<<<< HEAD
                 success_url: `${returnUrl}?payment_success=true`,
                 cancel_url: `${returnUrl}?payment_canceled=true`,
-=======
-                success_url: `${returnUrl}?session_id={CHECKOUT_SESSION_ID}`,
-                cancel_url: returnUrl,
->>>>>>> 77ba376b604355ede97c1706d992f9306b3b7b4a
             });
             response.json({ url: session.url });
         }
