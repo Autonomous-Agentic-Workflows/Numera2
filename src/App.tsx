@@ -27,24 +27,14 @@ import { Capacitor } from '@capacitor/core';
 import { Keyboard } from '@capacitor/keyboard';
 
 import { FinancialItem, BusinessData, CalculationResult, BankAccount, AccountType, Transaction, HistoryRecord } from './types';
-<<<<<<<< HEAD:src/App.tsx
 import FinancialInput from './components/financial/FinancialInput';
 import BankInput from './components/financial/BankInput';
 import RecurringTransactions from './components/financial/RecurringTransactions';
 import ToolsModal from './components/ToolsModal';
-========
-import FinancialInput from './components/FinancialInput';
-import BankInput from './components/BankInput';
-import RecurringTransactions from './components/RecurringTransactions';
-import TodoList from './components/TodoList';
-import ToolsMenu from './components/ToolsMenu';
-import PricingSheet from './components/PricingSheet';
-import HourlyRateCalculator from './components/HourlyRateCalculator';
-import CashFlowForecast from './components/CashFlowForecast';
->>>>>>>> 77ba376b604355ede97c1706d992f9306b3b7b4a:App.tsx
 import { generateFinancialInsight } from './services/geminiService';
 import { APP_CONFIG } from './config/constants';
-import { initiateCheckout, getFormattedPrice } from './services/paymentService';
+import { openStripePaymentLink, getFormattedPrice } from './services/paymentService';
+import { fetchServerProEntitlement } from './services/entitlementService';
 import { triggerHaptic } from './services/hapticService';
 import { ImpactStyle } from '@capacitor/haptics';
 import { setupDatabase, loadSnapshot, saveSnapshot, saveHistoryRecord, getHistoryRecords } from './services/databaseService';
@@ -120,24 +110,27 @@ const LegalModal = ({ type, onClose }: { type: 'privacy' | 'terms', onClose: () 
 };
 
 // --- PAYWALL COMPONENT ---
-const PaywallModal = ({ onClose, onSuccess }: { onClose: () => void, onSuccess: () => void }) => {
+const PaywallModal = ({
+  onClose,
+  onPaymentLinkOpened,
+}: {
+  onClose: () => void;
+  onPaymentLinkOpened: () => void;
+}) => {
   const [loading, setLoading] = useState(false);
 
   const handleSubscribe = async () => {
     try {
         setLoading(true);
         await triggerHaptic(ImpactStyle.Heavy);
-        
-        // Simulating the checkout flow here. 
-        // If Stripe is configured, this will redirect away from the page.
-        // If Mock is configured, it will return success immediately.
-        const result = await initiateCheckout(APP_CONFIG.pricing.annualPrice, APP_CONFIG.pricing.currency);
-        
-        if (result.success) {
-            onSuccess();
+
+        const result = await openStripePaymentLink();
+
+        if (result.opened) {
+            onPaymentLinkOpened();
             onClose();
         } else {
-            throw new Error(result.error || "Payment initiation failed");
+            throw new Error(result.error || "Payment link could not be opened");
         }
     } catch (error) {
         console.error("Payment cancelled or failed", error);
@@ -283,6 +276,7 @@ function App() {
   const [isInitialized, setIsInitialized] = useState(false);
   const [data, setData] = useState<BusinessData>(INITIAL_DATA);
   const [isPro, setIsPro] = useState(false);
+  const [proActivationPending, setProActivationPending] = useState(false);
   const [history, setHistory] = useState<HistoryRecord[]>([]);
   
   // Freemium limits for FREE users
@@ -290,14 +284,16 @@ function App() {
   const FREE_AI_INSIGHTS_LIMIT = 1; // 1 free AI insight per month
   const FREE_ACCOUNTS_LIMIT = 3; // Max 3 bank accounts
 
-  const handleProUpgrade = () => {
-    setIsPro(true);
-    localStorage.setItem('numera_pro_status', 'true');
-    // Remove query param without refreshing to keep URL clean
+  const clearPaymentQueryParams = () => {
     if (window.history.pushState) {
-        const newurl = window.location.protocol + "//" + window.location.host + window.location.pathname;
-        window.history.pushState({path:newurl},'',newurl);
+      const newurl = window.location.protocol + "//" + window.location.host + window.location.pathname;
+      window.history.pushState({ path: newurl }, '', newurl);
     }
+  };
+
+  const handlePaymentLinkOpened = () => {
+  // TODO(security): Grant Pro only after fetchServerProEntitlement() confirms a server-written entitlement.
+    setProActivationPending(true);
   };
 
   // Reset AI insights counter monthly
@@ -334,31 +330,24 @@ function App() {
             setData(savedData);
           }
           
-          // 3. Load Pro Status (Local)
-          const savedProStatus = localStorage.getItem('numera_pro_status');
-          if (savedProStatus === 'true') {
-            setIsPro(true);
-          }
+          // 3. Pro entitlement — server-verified only (no localStorage / URL grants).
+          const serverPro = await fetchServerProEntitlement();
+          setIsPro(serverPro);
 
-          // 4. Check for Stripe Redirects (Success or Cancel)
+          // 4. Stripe return params: informational only until webhook entitlements exist.
           const params = new URLSearchParams(window.location.search);
           const paymentSuccess = params.get('payment_success');
+          const sessionId = params.get('session_id');
           const paymentCanceled = params.get('payment_canceled');
 
-          if (paymentSuccess === 'true') {
-             setIsPro(true);
-             localStorage.setItem('numera_pro_status', 'true');
-             alert("Thank you! Pro features have been unlocked successfully.");
+          if (paymentSuccess === 'true' || sessionId) {
+            setProActivationPending(true);
           } else if (paymentCanceled === 'true') {
              alert("Payment was canceled. No charges were made.");
           }
 
-          // Clean URL parameters if present
-          if (paymentSuccess || paymentCanceled) {
-             if (window.history.pushState) {
-                 const newurl = window.location.protocol + "//" + window.location.host + window.location.pathname;
-                 window.history.pushState({path:newurl},'',newurl);
-             }
+          if (paymentSuccess || sessionId || paymentCanceled) {
+            clearPaymentQueryParams();
           }
 
           // 5. Load History
@@ -399,14 +388,7 @@ function App() {
   const [showPaywall, setShowPaywall] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [showRecurring, setShowRecurring] = useState(false);
-<<<<<<<< HEAD:src/App.tsx
   const [showTools, setShowTools] = useState(false);
-========
-  const [showTodo, setShowTodo] = useState(false);
-  const [showPricing, setShowPricing] = useState(false);
-  const [showHourlyRate, setShowHourlyRate] = useState(false);
-  const [showCashForecast, setShowCashForecast] = useState(false);
->>>>>>>> 77ba376b604355ede97c1706d992f9306b3b7b4a:App.tsx
   const [legalView, setLegalView] = useState<'privacy' | 'terms' | null>(null);
 
   // Persistence: Auto-save when data changes
@@ -612,7 +594,7 @@ function App() {
       {showPaywall && (
         <PaywallModal 
             onClose={() => setShowPaywall(false)} 
-            onSuccess={handleProUpgrade} 
+            onPaymentLinkOpened={handlePaymentLinkOpened}
         />
       )}
 
@@ -639,6 +621,11 @@ function App() {
                 {APP_CONFIG.branding.name}
               </h1>
               {isPro && <div className="bg-black text-white px-2 py-0.5 text-xs font-bold uppercase rounded-sm flex items-center gap-1"><Crown size={12}/> PRO</div>}
+              {!isPro && proActivationPending && (
+                <div className="bg-amber-100 text-amber-900 border-2 border-amber-600 px-2 py-0.5 text-xs font-bold uppercase rounded-sm">
+                  If you completed checkout, Pro will activate once your payment is confirmed
+                </div>
+              )}
             </div>
             <p className="text-sm md:text-lg font-medium text-black">{APP_CONFIG.branding.description}</p>
           </div>
@@ -660,7 +647,6 @@ function App() {
                  <RefreshCcw size={18} />
                  Recurring
                </button>
-<<<<<<<< HEAD:src/App.tsx
                <button
                  onClick={() => setShowTools(true)}
                  className="flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-3 bg-green-600 text-white font-bold uppercase text-sm border-2 border-black hover:bg-green-700 transition-all"
@@ -668,16 +654,6 @@ function App() {
                  <Wrench size={18} />
                  Tools
                </button>
-========
-               <ToolsMenu 
-                 onToolSelect={(tool) => {
-                   if (tool === 'todo') setShowTodo(true);
-                   else if (tool === 'pricing') setShowPricing(true);
-                   else if (tool === 'hourly') setShowHourlyRate(true);
-                   else if (tool === 'forecast') setShowCashForecast(true);
-                 }}
-               />
->>>>>>>> 77ba376b604355ede97c1706d992f9306b3b7b4a:App.tsx
                <button
                  onClick={handleLogBalance}
                  className="flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-3 bg-black text-white font-bold uppercase text-sm border-2 border-transparent hover:bg-brand-blue hover:shadow-swiss transition-all"
@@ -881,40 +857,11 @@ function App() {
           />
         )}
 
-<<<<<<<< HEAD:src/App.tsx
         {showTools && (
           <ToolsModal
             isPro={isPro}
             onUpgradeClick={() => { setShowTools(false); setShowPaywall(true); }}
             onClose={() => setShowTools(false)}
-========
-        {showTodo && (
-          <TodoList
-            isPro={isPro}
-            onUpgradeClick={() => { setShowTodo(false); setShowPaywall(true); }}
-            onClose={() => setShowTodo(false)}
-          />
-        )}
-
-        {showPricing && (
-          <PricingSheet
-            onClose={() => setShowPricing(false)}
-          />
-        )}
-
-        {showHourlyRate && (
-          <HourlyRateCalculator
-            onClose={() => setShowHourlyRate(false)}
-          />
-        )}
-
-        {showCashForecast && (
-          <CashFlowForecast
-            currentBNE={result.bne}
-            isPro={isPro}
-            onUpgradeClick={() => { setShowCashForecast(false); setShowPaywall(true); }}
-            onClose={() => setShowCashForecast(false)}
->>>>>>>> 77ba376b604355ede97c1706d992f9306b3b7b4a:App.tsx
           />
         )}
 

@@ -20,7 +20,7 @@ export const sanitizeText = (text: string): string => {
 export const validateFinancialData = (data: BusinessData): boolean => {
   if (!data || typeof data !== 'object') return false;
   if (!Array.isArray(data.transactions)) return false;
-  if (!Array.isArray(data.banks)) return false;
+  if (!Array.isArray(data.accounts)) return false;
   return true;
 };
 
