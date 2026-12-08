@@ -4,6 +4,23 @@ Numera is a "precision financial clarity" web/mobile app for freelancers and sma
 
 The repo evolved out of an AI Studio app ("Numera Test Environment" in `metadata.json`). Its former placeholder README only described the AI Studio template.
 
+## Known issues: setup currently broken on main
+
+On a clean checkout of `main`, `npm install`, `npm run build` and `npm run dev` all fail because of four problems:
+
+1. **Peer dependency conflict:** `@capacitor-community/sqlite` `^7.0.2` requires Capacitor 7, but `package.json` pins `@capacitor/core` and `@capacitor/cli` to `6.0.0`.
+2. **Corrupt lockfile:** `package-lock.json` contains unresolved git merge conflict markers (121 `<<<<<<<` / `=======` / `>>>>>>>` blocks), so npm cannot parse it.
+3. **Missing package:** `postcss.config.js` references `@tailwindcss/postcss`, which is not listed in `package.json`.
+4. **Conflict markers in source:** `src/main.tsx` contains unresolved git merge conflict markers, so the TypeScript/Vite build fails.
+
+**Install workaround:**
+
+```bash
+npm install --legacy-peer-deps
+```
+
+This gets past the Capacitor peer conflict only. **Build and dev still fail** until the conflict markers in `package-lock.json` and `src/main.tsx` are resolved (and `@tailwindcss/postcss` is added or the PostCSS config is fixed) in the code. This README does not change any code.
+
 ## Tech stack
 
 - TypeScript, React 19, Vite 6
@@ -22,17 +39,20 @@ The repo evolved out of an AI Studio app ("Numera Test Environment" in `metadata
 ## Install
 
 ```bash
-npm install
+npm install --legacy-peer-deps
 ```
+
+Plain `npm install` fails on `main`. See [Known issues](#known-issues-setup-currently-broken-on-main).
 
 ## Configuration
 
 Copy `.env.local.example` to `.env.local` (names only; never commit values):
 
-- `VITE_GEMINI_API_KEY`
-- `VITE_STRIPE_PUBLIC_KEY`
 - `VITE_FIREBASE_API_KEY`
 - `VITE_FIREBASE_PROJECT_ID`
+- `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID`, `VITE_RECAPTCHA_SITE_KEY`: read in `src/config/firebase.ts` but not listed in `.env.local.example`
+
+`.env.local.example` also lists `VITE_GEMINI_API_KEY` and `VITE_STRIPE_PUBLIC_KEY`, but neither is read anywhere in the code. Gemini is called through a Firebase Functions endpoint (`/api/generateFinancialInsight`) and payments use a Stripe Payment Link. The Vite config reads a `GEMINI_API_KEY` (no `VITE_` prefix) from env files and exposes it as `process.env.GEMINI_API_KEY`.
 
 Variables prefixed `VITE_` are embedded in the client bundle, so only public or restricted keys belong there.
 
