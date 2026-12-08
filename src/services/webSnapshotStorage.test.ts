@@ -111,6 +111,68 @@ function demoWebSnapshotJson(): string {
   });
 }
 
+function rootDemoSnapshotJson(): string {
+  return JSON.stringify({
+    transactions: [
+      {
+        id: 'ar1',
+        name: 'Pending Invoice #1024',
+        amount: 8500,
+        type: 'INCOME',
+        date_occurred: '2020-01-01T00:00:00.000Z',
+      },
+      {
+        id: 'ar2',
+        name: 'Consulting Retainer',
+        amount: 3200,
+        type: 'INCOME',
+        date_occurred: '2020-01-01T00:00:00.000Z',
+      },
+      {
+        id: 'ap1',
+        name: 'Raw Material Supplier',
+        amount: 1200,
+        type: 'EXPENSE',
+        date_occurred: '2020-01-01T00:00:00.000Z',
+      },
+    ],
+    monthlyOverhead: [
+      { id: 're1', name: 'Office Rent', amount: 2200 },
+      { id: 're2', name: 'Cloud Server Overhead', amount: 450 },
+      { id: 're3', name: 'Professional Insurance', amount: 200 },
+    ],
+    annualOverhead: [
+      { id: 'ao1', name: 'Federal Tax Estimate', amount: 12000 },
+      { id: 'ao2', name: 'Legal Retainer (Yearly)', amount: 2400 },
+    ],
+    accounts: [
+      {
+        id: 'cc1',
+        name: 'Business Amex',
+        bankName: 'Amex',
+        type: AccountType.CREDIT,
+        amount: 1850,
+      },
+      {
+        id: '1',
+        name: 'Operating',
+        bankName: 'Chase',
+        type: AccountType.CHECKING,
+        amount: 28000,
+      },
+      {
+        id: '2',
+        name: 'Tax Savings',
+        bankName: 'Chase',
+        type: AccountType.SAVINGS,
+        amount: 12000,
+      },
+    ],
+    targets: { arTarget: 15000, apTarget: 5000, creditTarget: 2500 },
+    pricingSheet: [],
+  });
+}
+
 describe('web snapshot migration', () => {
   it('loads legacy mock_db when web db is empty', () => {
     const s = new MemoryStorage();
@@ -162,6 +224,36 @@ describe('web snapshot migration', () => {
     assert.equal(data, null);
     assert.ok(s.getItem(WEB_DB_KEY));
     assert.ok(s.getItem(LEGACY_DB_KEY));
+  });
+
+  it('treats root App.tsx demo in legacy as empty (not real data)', () => {
+    const s = new MemoryStorage();
+    s.setItem(LEGACY_DB_KEY, rootDemoSnapshotJson());
+    const data = loadBusinessSnapshotFromStorage(s);
+    assert.equal(data, null);
+    const demo = normalizeBusinessSnapshot(JSON.parse(rootDemoSnapshotJson()));
+    assert.ok(demo && isUntouchedDemoSnapshot(demo));
+  });
+
+  it('prefers real Solventless data when web and legacy are src demos', () => {
+    const s = new MemoryStorage();
+    s.setItem(WEB_DB_KEY, demoWebSnapshotJson());
+    s.setItem(LEGACY_DB_KEY, demoWebSnapshotJson());
+    s.setItem(SOLVENTLESS_DB_KEY, JSON.stringify(legacySnapshot));
+    const data = loadBusinessSnapshotFromStorage(s);
+    assert.equal(data!.targets.arTarget, 15000);
+    assert.equal(data!.transactions[0].id, 't1');
+  });
+
+  it('prefers Solventless when web is src demo and legacy is root demo', () => {
+    const s = new MemoryStorage();
+    s.setItem(WEB_DB_KEY, demoWebSnapshotJson());
+    s.setItem(LEGACY_DB_KEY, rootDemoSnapshotJson());
+    s.setItem(SOLVENTLESS_DB_KEY, JSON.stringify(legacySnapshot));
+    const data = loadBusinessSnapshotFromStorage(s);
+    assert.equal(data!.transactions[0].id, 't1');
+    assert.ok(s.getItem(LEGACY_DB_KEY));
+    assert.ok(s.getItem(SOLVENTLESS_DB_KEY));
   });
 
   it('after reset, does not resurrect legacy mock data', () => {

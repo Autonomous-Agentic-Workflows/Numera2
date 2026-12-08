@@ -32,8 +32,8 @@ export interface StringStorage {
   removeItem(key: string): void;
 }
 
-/** Fingerprints for the pre-d9b87df demo auto-save; used only to detect shadowing, not as app data. */
-const DEMO_TRANSACTION_FINGERPRINT: ReadonlyArray<{
+/** Fingerprints for auto-saved demos; used only to detect shadowing, not as app data. */
+const SRC_DEMO_TRANSACTION_FINGERPRINT: ReadonlyArray<{
   id: string;
   name: string;
   amount: number;
@@ -44,6 +44,42 @@ const DEMO_TRANSACTION_FINGERPRINT: ReadonlyArray<{
   { id: 'ap1', name: 'Office Rent', amount: 2200, type: 'EXPENSE' },
   { id: 'ap2', name: 'SaaS Subscriptions', amount: 450, type: 'EXPENSE' },
 ];
+
+const ROOT_DEMO_TRANSACTION_FINGERPRINT: ReadonlyArray<{
+  id: string;
+  name: string;
+  amount: number;
+  type: Transaction['type'];
+}> = [
+  { id: 'ar1', name: 'Pending Invoice #1024', amount: 8500, type: 'INCOME' },
+  { id: 'ar2', name: 'Consulting Retainer', amount: 3200, type: 'INCOME' },
+  { id: 'ap1', name: 'Raw Material Supplier', amount: 1200, type: 'EXPENSE' },
+];
+
+const ROOT_DEMO_MONTHLY_FINGERPRINT: ReadonlyArray<{
+  id: string;
+  name: string;
+  amount: number;
+}> = [
+  { id: 're1', name: 'Office Rent', amount: 2200 },
+  { id: 're2', name: 'Cloud Server Overhead', amount: 450 },
+  { id: 're3', name: 'Professional Insurance', amount: 200 },
+];
+
+const ROOT_DEMO_ANNUAL_FINGERPRINT: ReadonlyArray<{
+  id: string;
+  name: string;
+  amount: number;
+}> = [
+  { id: 'ao1', name: 'Federal Tax Estimate', amount: 12000 },
+  { id: 'ao2', name: 'Legal Retainer (Yearly)', amount: 2400 },
+];
+
+const ROOT_DEMO_TARGETS: BudgetTargets = {
+  arTarget: 15000,
+  apTarget: 5000,
+  creditTarget: 2500,
+};
 
 const DEMO_ACCOUNT_FINGERPRINT: ReadonlyArray<{
   id: string;
@@ -194,6 +230,18 @@ function accountFingerprint(acc: BankAccount): string {
   return `${acc.id}\0${acc.name}\0${acc.bankName}\0${acc.type}\0${acc.amount}`;
 }
 
+function financialItemFingerprint(item: FinancialItem): string {
+  return `${item.id}\0${item.name}\0${item.amount}`;
+}
+
+function targetsEqual(left: BudgetTargets, right: BudgetTargets): boolean {
+  return (
+    left.arTarget === right.arTarget &&
+    left.apTarget === right.apTarget &&
+    left.creditTarget === right.creditTarget
+  );
+}
+
 function setsMatch<T>(
   items: T[],
   expected: ReadonlyArray<T>,
@@ -207,8 +255,7 @@ function setsMatch<T>(
   return left.every((value, index) => value === right[index]);
 }
 
-/** True when snapshot matches the old INITIAL_DATA demo that was auto-saved into numera_web_db. */
-export function isUntouchedDemoSnapshot(data: BusinessData): boolean {
+function matchesSrcUntouchedDemo(data: BusinessData): boolean {
   if (
     data.monthlyOverhead.length > 0 ||
     data.annualOverhead.length > 0 ||
@@ -224,7 +271,7 @@ export function isUntouchedDemoSnapshot(data: BusinessData): boolean {
     return false;
   }
   if (
-    !setsMatch(data.transactions, DEMO_TRANSACTION_FINGERPRINT, (tx) =>
+    !setsMatch(data.transactions, SRC_DEMO_TRANSACTION_FINGERPRINT, (tx) =>
       transactionFingerprint(tx as Transaction),
     )
   ) {
@@ -233,6 +280,44 @@ export function isUntouchedDemoSnapshot(data: BusinessData): boolean {
   return setsMatch(data.accounts, DEMO_ACCOUNT_FINGERPRINT, (acc) =>
     accountFingerprint(acc as BankAccount),
   );
+}
+
+function matchesRootUntouchedDemo(data: BusinessData): boolean {
+  if (data.pricingSheet.length > 0) {
+    return false;
+  }
+  if (!targetsEqual(data.targets, ROOT_DEMO_TARGETS)) {
+    return false;
+  }
+  if (
+    !setsMatch(data.transactions, ROOT_DEMO_TRANSACTION_FINGERPRINT, (tx) =>
+      transactionFingerprint(tx as Transaction),
+    )
+  ) {
+    return false;
+  }
+  if (
+    !setsMatch(data.monthlyOverhead, ROOT_DEMO_MONTHLY_FINGERPRINT, (item) =>
+      financialItemFingerprint(item),
+    )
+  ) {
+    return false;
+  }
+  if (
+    !setsMatch(data.annualOverhead, ROOT_DEMO_ANNUAL_FINGERPRINT, (item) =>
+      financialItemFingerprint(item),
+    )
+  ) {
+    return false;
+  }
+  return setsMatch(data.accounts, DEMO_ACCOUNT_FINGERPRINT, (acc) =>
+    accountFingerprint(acc as BankAccount),
+  );
+}
+
+/** True when snapshot matches auto-saved src or root App.tsx demo data. */
+export function isUntouchedDemoSnapshot(data: BusinessData): boolean {
+  return matchesSrcUntouchedDemo(data) || matchesRootUntouchedDemo(data);
 }
 
 export function isEmptyBusinessData(data: BusinessData): boolean {
@@ -256,37 +341,28 @@ export function resolveBusinessSnapshotFromStorage(storage: StringStorage): {
 } {
   const skipLegacy = storage.getItem(RESET_MARKER_KEY) === '1';
 
+  const candidates: Array<{ source: BusinessSnapshotSource; data: BusinessData }> = [];
+
   const webSnapshot = tryNormalizeSnapshotAtKey(storage, WEB_DB_KEY);
-  const legacySnapshot = skipLegacy
-    ? null
-    : tryNormalizeSnapshotAtKey(storage, LEGACY_DB_KEY);
-  const solventlessSnapshot = skipLegacy
-    ? null
-    : tryNormalizeSnapshotAtKey(storage, SOLVENTLESS_DB_KEY);
-
-  if (webSnapshot && isUntouchedDemoSnapshot(webSnapshot)) {
-    if (legacySnapshot && !isUntouchedDemoSnapshot(legacySnapshot)) {
-      return { data: legacySnapshot, source: 'legacy' };
-    }
-    return { data: null, source: 'none' };
-  }
-
   if (webSnapshot) {
-    return { data: webSnapshot, source: 'web' };
+    candidates.push({ source: 'web', data: webSnapshot });
   }
 
-  if (legacySnapshot) {
-    if (isUntouchedDemoSnapshot(legacySnapshot)) {
-      return { data: null, source: 'none' };
+  if (!skipLegacy) {
+    const legacySnapshot = tryNormalizeSnapshotAtKey(storage, LEGACY_DB_KEY);
+    if (legacySnapshot) {
+      candidates.push({ source: 'legacy', data: legacySnapshot });
     }
-    return { data: legacySnapshot, source: 'legacy' };
+    const solventlessSnapshot = tryNormalizeSnapshotAtKey(storage, SOLVENTLESS_DB_KEY);
+    if (solventlessSnapshot) {
+      candidates.push({ source: 'solventless', data: solventlessSnapshot });
+    }
   }
 
-  if (solventlessSnapshot) {
-    if (isUntouchedDemoSnapshot(solventlessSnapshot)) {
-      return { data: null, source: 'none' };
+  for (const candidate of candidates) {
+    if (!isUntouchedDemoSnapshot(candidate.data)) {
+      return { data: candidate.data, source: candidate.source };
     }
-    return { data: solventlessSnapshot, source: 'solventless' };
   }
 
   return { data: null, source: 'none' };
