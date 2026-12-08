@@ -34,7 +34,7 @@ describe("validateReturnUrl", () => {
     assert.equal(result.ok, false);
   });
 
-  it("rejects http URLs on trusted hosting domains in production", () => {
+  it("rejects http URLs on production Firebase origins", () => {
     const result = validateReturnUrl(
       "http://numera-481417.web.app/",
       PROD_OPTS,
@@ -47,7 +47,7 @@ describe("validateReturnUrl", () => {
     assert.equal(result.ok, false);
   });
 
-  it("accepts Firebase Hosting production origin", () => {
+  it("accepts exact Firebase Hosting production origin with path", () => {
     const result = validateReturnUrl(
       "https://numera-481417.web.app/dashboard",
       PROD_OPTS,
@@ -58,14 +58,11 @@ describe("validateReturnUrl", () => {
     }
   });
 
-  it("accepts Hostinger and Base44 hosted origins", () => {
-    assert.equal(
-      validateReturnUrl("https://mysite.hostingersite.com/", PROD_OPTS).ok,
-      true,
+  it("accepts exact firebaseapp.com production origin", () => {
+    const result = validateReturnUrl(
+      "https://numera-481417.firebaseapp.com/",
+      PROD_OPTS,
     );
-    assert.equal(
-      validateReturnUrl("https://app.base44.app/checkout", PROD_OPTS).ok,
-      true,
-    );
+    assert.equal(result.ok, true);
   });
 });

@@ -11,7 +11,9 @@ import { buildCheckoutRedirectUrls, validateReturnUrl } from "./returnUrl";
 
 const isProduction = process.env.NODE_ENV === "production";
 
-const corsHandler = createOriginCors(isAllowedCorsOrigin);
+const corsHandler = createOriginCors((origin) =>
+  isAllowedCorsOrigin(origin, isProduction),
+);
 const returnUrlOptions = buildReturnUrlValidationOptions(isProduction);
 
 // --- GEN AI FUNCTION ---

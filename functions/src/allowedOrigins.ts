@@ -1,8 +1,8 @@
 /**
- * CORS + Stripe returnUrl origin policy for Numera frontends on Firebase Hosting,
- * Hostinger Website Builder, Base44, AI Studio / Cloud deploy targets, and custom domains.
- *
- * Add one-off origins via Firebase secret/env `ALLOWED_ORIGINS` (comma-separated full origins).
+ * Exact-origin allowlist for CORS and Stripe returnUrl (no shared-host suffix matching).
+ * Production: https://numera-481417.web.app and https://numera-481417.firebaseapp.com only.
+ * Additional deploy targets (Hostinger, Base44, custom domains) must be listed explicitly in
+ * Firebase env `ALLOWED_ORIGINS` as comma-separated bare https origins (see normalizeAllowedOriginEntry).
  */
 
 export const EXACT_HTTPS_ORIGINS: readonly string[] = [
@@ -10,48 +10,65 @@ export const EXACT_HTTPS_ORIGINS: readonly string[] = [
   "https://numera-481417.firebaseapp.com",
 ];
 
-/** HTTPS host suffixes for known multi-tenant deploy platforms (not open redirects to arbitrary hosts). */
-export const TRUSTED_HTTPS_HOST_SUFFIXES: readonly string[] = [
-  "web.app",
-  "firebaseapp.com",
-  "hostingersite.com",
-  "base44.app",
-  "base44.io",
-  "base44.com",
-  "wixsite.com",
-  "wixstudio.io",
-  "pages.dev",
-  "netlify.app",
-  "vercel.app",
-  "github.io",
-  "googleusercontent.com",
-  "run.app",
-  "appspot.com",
-  "cloudfunctions.net",
+const DEV_HTTP_ORIGINS: readonly string[] = [
+  "http://localhost:3000",
+  "http://localhost:5173",
+  "http://127.0.0.1:3000",
+  "http://127.0.0.1:5173",
 ];
 
 export interface ReturnUrlValidationOptions {
   allowHttpLocalhostDev: boolean;
 }
 
-function parseExtraOriginsFromEnv(): string[] {
+/** Validates one ALLOWED_ORIGINS token; returns normalized origin or null. */
+export function normalizeAllowedOriginEntry(entry: string): string | null {
+  const trimmed = entry.trim();
+  if (!trimmed) {
+    return null;
+  }
+
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return null;
+  }
+
+  if (url.protocol !== "https:") {
+    return null;
+  }
+  if (url.username !== "" || url.password !== "") {
+    return null;
+  }
+  if (url.search !== "" || url.hash !== "") {
+    return null;
+  }
+  const path = url.pathname;
+  if (path !== "" && path !== "/") {
+    return null;
+  }
+
+  return url.origin;
+}
+
+function buildAllowedHttpsOriginSet(): Set<string> {
+  const allowed = new Set<string>(EXACT_HTTPS_ORIGINS);
   const raw = process.env.ALLOWED_ORIGINS;
   if (!raw) {
-    return [];
+    return allowed;
   }
-  return raw
-    .split(",")
-    .map((part) => part.trim())
-    .filter((part) => part.length > 0);
+
+  for (const part of raw.split(",")) {
+    const normalized = normalizeAllowedOriginEntry(part);
+    if (normalized) {
+      allowed.add(normalized);
+    }
+  }
+  return allowed;
 }
 
-function hostMatchesSuffix(hostname: string, suffix: string): boolean {
-  const host = hostname.toLowerCase();
-  const bare = suffix.startsWith(".") ? suffix.slice(1) : suffix;
-  return host === bare || host.endsWith(`.${bare}`);
-}
-
-export function isTrustedHttpsOrigin(origin: string): boolean {
+export function isExactAllowedHttpsOrigin(origin: string): boolean {
   let url: URL;
   try {
     url = new URL(origin);
@@ -63,27 +80,21 @@ export function isTrustedHttpsOrigin(origin: string): boolean {
     return false;
   }
 
-  const exact = new Set([...EXACT_HTTPS_ORIGINS, ...parseExtraOriginsFromEnv()]);
-  if (exact.has(url.origin)) {
-    return true;
-  }
-
-  return TRUSTED_HTTPS_HOST_SUFFIXES.some((suffix) =>
-    hostMatchesSuffix(url.hostname, suffix),
-  );
+  return buildAllowedHttpsOriginSet().has(url.origin);
 }
 
-export function isAllowedCorsOrigin(origin: string | undefined): boolean {
+/** Missing Origin is allowed (same as f48ae3c createOriginCors allowlist behavior). */
+export function isAllowedCorsOrigin(
+  origin: string | undefined,
+  isProduction: boolean,
+): boolean {
   if (!origin) {
     return true;
   }
-  if (origin === "http://localhost:3000" || origin === "http://localhost:5173") {
+  if (!isProduction && DEV_HTTP_ORIGINS.includes(origin)) {
     return true;
   }
-  if (origin === "http://127.0.0.1:3000" || origin === "http://127.0.0.1:5173") {
-    return true;
-  }
-  return isTrustedHttpsOrigin(origin);
+  return isExactAllowedHttpsOrigin(origin);
 }
 
 export function isAllowedReturnUrlOrigin(
@@ -96,7 +107,7 @@ export function isAllowedReturnUrlOrigin(
   ) {
     return true;
   }
-  return isTrustedHttpsOrigin(origin);
+  return isExactAllowedHttpsOrigin(origin);
 }
 
 export function buildReturnUrlValidationOptions(
