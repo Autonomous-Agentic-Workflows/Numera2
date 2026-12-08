@@ -11,7 +11,7 @@
     "test:functions": "npm --prefix functions test"
   },
   "dependencies": {
-    "@capacitor-community/sqlite": "^7.0.2",
+    "@capacitor-community/sqlite": "^6.0.2",
     "@capacitor/cli": "6.0.0",
     "@capacitor/core": "6.0.0",
     "@capacitor/haptics": "6.0.0",
