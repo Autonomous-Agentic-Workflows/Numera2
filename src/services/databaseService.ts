@@ -15,12 +15,15 @@ import {
   DOCS_KEY,
   LEGACY_DB_KEY,
   LEGACY_HISTORY_KEY,
+  SOLVENTLESS_DOCS_KEY,
   WEB_DB_KEY,
   WEB_HISTORY_KEY,
-  createEmptyBusinessData,
-  loadBusinessSnapshotFromStorage,
+  appendWebHistoryRecord,
+  copyLoadedSnapshotToWebKeys,
   loadHistoryFromStorage,
   markWebDataReset,
+  readStorageItemWithSolventlessFallback,
+  resolveBusinessSnapshotFromStorage,
   shouldSkipPersistEmptySnapshot,
   writeWebBusinessSnapshot,
 } from '@/services/webSnapshotStorage';
@@ -189,7 +192,13 @@ export const saveSnapshot = async (data: BusinessData): Promise<void> => {
 
 export const loadSnapshot = async (): Promise<BusinessData | null> => {
   if (Capacitor.getPlatform() === 'web') {
-    return loadBusinessSnapshotFromStorage(webStorage());
+    const storage = webStorage();
+    const { data, source } = resolveBusinessSnapshotFromStorage(storage);
+    if (data && (source === 'legacy' || source === 'solventless')) {
+      writeWebBusinessSnapshot(storage, data);
+      copyLoadedSnapshotToWebKeys(storage);
+    }
+    return data;
   }
 
   if (!db) return null;
@@ -287,11 +296,7 @@ export const resetAllLocalData = async (): Promise<void> => {
 
 export const saveHistoryRecord = async (record: HistoryRecord): Promise<void> => {
   if (Capacitor.getPlatform() === 'web') {
-    const raw = localStorage.getItem(WEB_HISTORY_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    const history = Array.isArray(parsed) ? parsed : [];
-    history.unshift(record);
-    localStorage.setItem(WEB_HISTORY_KEY, JSON.stringify(history));
+    appendWebHistoryRecord(webStorage(), record);
     return;
   }
 
@@ -338,7 +343,10 @@ export const getHistoryRecords = async (): Promise<HistoryRecord[]> => {
 
 export const saveDocument = async (doc: BusinessDocument): Promise<void> => {
   if (Capacitor.getPlatform() === 'web') {
-    const raw = localStorage.getItem(DOCS_KEY) || '[]';
+    const storage = webStorage();
+    const raw =
+      readStorageItemWithSolventlessFallback(storage, DOCS_KEY, SOLVENTLESS_DOCS_KEY) ||
+      '[]';
     let docs: BusinessDocument[];
     try {
       docs = JSON.parse(raw);
@@ -367,7 +375,10 @@ export const saveDocument = async (doc: BusinessDocument): Promise<void> => {
 
 export const getDocuments = async (): Promise<BusinessDocument[]> => {
   if (Capacitor.getPlatform() === 'web') {
-    const raw = localStorage.getItem(DOCS_KEY) || '[]';
+    const storage = webStorage();
+    const raw =
+      readStorageItemWithSolventlessFallback(storage, DOCS_KEY, SOLVENTLESS_DOCS_KEY) ||
+      '[]';
     try {
       const parsed = JSON.parse(raw);
       return Array.isArray(parsed) ? (parsed as BusinessDocument[]) : [];

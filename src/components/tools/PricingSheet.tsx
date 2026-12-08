@@ -1,5 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Trash2, Download } from 'lucide-react';
+import {
+  COGS_KEY,
+  readStorageItemWithSolventlessFallback,
+  SOLVENTLESS_COGS_KEY,
+} from '@/services/webSnapshotStorage';
+
+const browserStorage = {
+  getItem: (key: string) => localStorage.getItem(key),
+  setItem: (key: string, value: string) => localStorage.setItem(key, value),
+  removeItem: (key: string) => localStorage.removeItem(key),
+};
 
 interface LineItem {
   id: string;
@@ -16,7 +27,13 @@ const PricingSheet: React.FC = () => {
   const [newItem, setNewItem] = useState({ description: '', quantity: 1, rate: 0, cogs: 0 });
 
   useEffect(() => {
-    const saved = JSON.parse(localStorage.getItem('numera_cogs') || '[]') as LineItem[];
+    const saved = JSON.parse(
+      readStorageItemWithSolventlessFallback(
+        browserStorage,
+        COGS_KEY,
+        SOLVENTLESS_COGS_KEY,
+      ) || '[]',
+    ) as LineItem[];
     if (Array.isArray(saved) && saved.length) {
       setLineItems(saved);
     }

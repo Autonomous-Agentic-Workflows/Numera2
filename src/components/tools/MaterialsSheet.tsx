@@ -1,5 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Trash2, Download, Package } from 'lucide-react';
+import {
+  MATERIALS_SHEET_KEY,
+  readStorageItemWithSolventlessFallback,
+  SOLVENTLESS_MATERIALS_SHEET_KEY,
+} from '@/services/webSnapshotStorage';
+
+const browserStorage = {
+  getItem: (key: string) => localStorage.getItem(key),
+  setItem: (key: string, value: string) => localStorage.setItem(key, value),
+  removeItem: (key: string) => localStorage.removeItem(key),
+};
 
 interface Material {
   id: string;
@@ -25,7 +36,11 @@ const MaterialsSheet: React.FC = () => {
   });
 
   useEffect(() => {
-    const saved = localStorage.getItem('numera_materials_sheet');
+    const saved = readStorageItemWithSolventlessFallback(
+      browserStorage,
+      MATERIALS_SHEET_KEY,
+      SOLVENTLESS_MATERIALS_SHEET_KEY,
+    );
     if (saved) {
       const data = JSON.parse(saved);
       setMaterials(data.materials || []);
@@ -35,7 +50,7 @@ const MaterialsSheet: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    localStorage.setItem('numera_materials_sheet', JSON.stringify({
+    localStorage.setItem(MATERIALS_SHEET_KEY, JSON.stringify({
       materials,
       projectName,
       defaultMarkup,

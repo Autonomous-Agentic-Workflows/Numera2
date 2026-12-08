@@ -1,5 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Trash2, Check } from 'lucide-react';
+import {
+  readStorageItemWithSolventlessFallback,
+  SOLVENTLESS_TODOS_KEY,
+  TODOS_KEY,
+} from '@/services/webSnapshotStorage';
+
+const browserStorage = {
+  getItem: (key: string) => localStorage.getItem(key),
+  setItem: (key: string, value: string) => localStorage.setItem(key, value),
+  removeItem: (key: string) => localStorage.removeItem(key),
+};
 
 interface TodoItem {
   id: string;
@@ -13,14 +24,18 @@ const TodoList: React.FC = () => {
   const [newTodo, setNewTodo] = useState('');
 
   useEffect(() => {
-    const saved = localStorage.getItem('numera_todos');
+    const saved = readStorageItemWithSolventlessFallback(
+      browserStorage,
+      TODOS_KEY,
+      SOLVENTLESS_TODOS_KEY,
+    );
     if (saved) {
       setTodos(JSON.parse(saved));
     }
   }, []);
 
   useEffect(() => {
-    localStorage.setItem('numera_todos', JSON.stringify(todos));
+    localStorage.setItem(TODOS_KEY, JSON.stringify(todos));
   }, [todos]);
 
   const addTodo = () => {

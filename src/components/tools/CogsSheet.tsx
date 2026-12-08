@@ -1,5 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import { Trash2, Download } from 'lucide-react';
+import {
+  COGS_KEY,
+  readStorageItemWithSolventlessFallback,
+  SOLVENTLESS_COGS_KEY,
+} from '@/services/webSnapshotStorage';
+
+const browserStorage = {
+  getItem: (key: string) => localStorage.getItem(key),
+  setItem: (key: string, value: string) => localStorage.setItem(key, value),
+  removeItem: (key: string) => localStorage.removeItem(key),
+};
 
 interface CogsItem {
   id: string;
@@ -13,7 +24,11 @@ const CogsSheet: React.FC = () => {
   const [cogsItems, setCogsItems] = useState<CogsItem[]>([]);
 
   useEffect(() => {
-    const stored = localStorage.getItem('numera_cogs');
+    const stored = readStorageItemWithSolventlessFallback(
+      browserStorage,
+      COGS_KEY,
+      SOLVENTLESS_COGS_KEY,
+    );
     if (stored) {
       setCogsItems(JSON.parse(stored));
     }
