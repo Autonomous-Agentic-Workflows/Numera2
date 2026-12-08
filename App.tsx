@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Decimal } from 'decimal.js';
 import { 
@@ -17,48 +18,29 @@ import {
   Database,
   Crown,
   History,
-  Save,
-  Shield,
-  FileText,
-  Wrench,
-  CalendarDays,
-  ChevronDown,
-  ChevronUp,
-  Receipt,
-  Layers
+  Save
 } from 'lucide-react';
 import { BarChart, Bar, XAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 import { Capacitor } from '@capacitor/core';
 import { Keyboard } from '@capacitor/keyboard';
 
-import { FinancialItem, BusinessData, CalculationResult, BankAccount, AccountType, Transaction, HistoryRecord, BudgetTargets, PricingItem } from './types';
+import { FinancialItem, BusinessData, CalculationResult, BankAccount, AccountType, Transaction, HistoryRecord, BudgetTargets } from './types';
 import FinancialInput from './components/FinancialInput';
 import BankInput from './components/BankInput';
-import RecurringTransactions from './components/RecurringTransactions';
-import CashFlowForecast from './components/CashFlowForecast';
-import BusinessTools from './components/BusinessTools';
+import BudgetPlanner from './components/BudgetPlanner';
 import { generateFinancialInsight } from './services/geminiService';
 import { APP_CONFIG } from './config';
 import { initiateCheckout, getFormattedPrice } from './services/paymentService';
 import { triggerHaptic } from './services/hapticService';
 import { ImpactStyle } from '@capacitor/haptics';
 import { setupDatabase, loadSnapshot, saveSnapshot, saveHistoryRecord, getHistoryRecords } from './services/databaseService';
-import { processPendingRecurring } from './services/recurringService';
 
 const INITIAL_DATA: BusinessData = {
   transactions: [
     { id: 'ar1', name: 'Pending Invoice #1024', amount: 8500, type: 'INCOME', date_occurred: new Date().toISOString() },
     { id: 'ar2', name: 'Consulting Retainer', amount: 3200, type: 'INCOME', date_occurred: new Date().toISOString() },
-    { id: 'ap1', name: 'Raw Material Supplier', amount: 1200, type: 'EXPENSE', date_occurred: new Date().toISOString() },
-  ],
-  monthlyOverhead: [
-    { id: 're1', name: 'Office Rent', amount: 2200 },
-    { id: 're2', name: 'Cloud Server Overhead', amount: 450 },
-    { id: 're3', name: 'Professional Insurance', amount: 200 },
-  ],
-  annualOverhead: [
-    { id: 'ao1', name: 'Federal Tax Estimate', amount: 12000 },
-    { id: 'ao2', name: 'Legal Retainer (Yearly)', amount: 2400 },
+    { id: 'ap1', name: 'Office Rent', amount: 2200, type: 'EXPENSE', date_occurred: new Date().toISOString() },
+    { id: 'ap2', name: 'SaaS Subscriptions', amount: 450, type: 'EXPENSE', date_occurred: new Date().toISOString() },
   ],
   accounts: [
     { id: 'cc1', name: 'Business Amex', bankName: 'Amex', type: AccountType.CREDIT, amount: 1850 },
@@ -67,65 +49,9 @@ const INITIAL_DATA: BusinessData = {
   ],
   targets: {
     arTarget: 15000,
-    apTarget: 5000,
+    apTarget: 4000,
     creditTarget: 2500
-  },
-  pricingSheet: []
-};
-
-// --- LEGAL MODAL COMPONENT ---
-const LegalModal = ({ type, onClose }: { type: 'privacy' | 'terms', onClose: () => void }) => {
-  const isPrivacy = type === 'privacy';
-  return (
-    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={(e) => e.stopPropagation()}>
-      <div className="bg-white border-2 border-black shadow-swiss max-w-2xl w-full relative flex flex-col max-h-[85vh] animate-in fade-in zoom-in duration-200">
-        <button 
-          onClick={onClose}
-          className="absolute top-4 right-4 text-gray-400 hover:text-black transition-colors"
-        >
-          <X size={24} />
-        </button>
-        
-        <div className="p-6 border-b-2 border-black">
-          <div className="flex items-center gap-2 text-black">
-            {isPrivacy ? <Shield size={28} strokeWidth={2.5} /> : <FileText size={28} strokeWidth={2.5} />}
-            <h2 className="text-xl font-extrabold uppercase tracking-tight">{isPrivacy ? 'Privacy Policy' : 'Terms of Use'}</h2>
-          </div>
-        </div>
-
-        <div className="overflow-y-auto p-6 text-sm text-gray-600 leading-relaxed space-y-4">
-          {isPrivacy ? (
-             <>
-               <p><strong>Last Updated: {new Date().toLocaleDateString()}</strong></p>
-               <p>At {APP_CONFIG.branding.name}, we prioritize your privacy. This policy outlines how we handle your data.</p>
-               <h3 className="text-black font-bold uppercase mt-4">1. Data Minimization</h3>
-               <p>We practice local-first data storage. Your financial data is stored primarily on your device (via SQLite on mobile or LocalStorage on web). We do not sell your personal data.</p>
-               <h3 className="text-black font-bold uppercase mt-4">2. AI Processing</h3>
-               <p>When you use the AI Analysis feature, a momentary snapshot of your balance data is sent to our secure servers to interface with Google's Gemini API. This data is not persisted on our servers after the analysis is returned.</p>
-               <h3 className="text-black font-bold uppercase mt-4">3. Third Party Services</h3>
-               <p>We use RevenueCat for payment processing on mobile and Google Cloud for hosting. These services may collect standard usage telemetry.</p>
-             </>
-          ) : (
-             <>
-               <p><strong>Last Updated: {new Date().toLocaleDateString()}</strong></p>
-               <h3 className="text-black font-bold uppercase mt-4">1. Acceptance</h3>
-               <p>By using {APP_CONFIG.branding.name}, you agree to these terms.</p>
-               <h3 className="text-black font-bold uppercase mt-4">2. Disclaimer</h3>
-               <p>{APP_CONFIG.legal.disclaimer} The calculations provided are for estimation purposes only. Always consult a certified accountant.</p>
-               <h3 className="text-black font-bold uppercase mt-4">3. Subscriptions</h3>
-               <p>Pro subscriptions are billed annually. You may cancel at any time via your device settings (iOS/Android) or account dashboard (Web).</p>
-             </>
-          )}
-        </div>
-        
-        <div className="p-4 border-t-2 border-black bg-gray-50 flex justify-end">
-          <button onClick={onClose} className="px-6 py-2 bg-black text-white font-bold uppercase text-sm hover:bg-gray-800 transition-colors">
-            Close
-          </button>
-        </div>
-      </div>
-    </div>
-  );
+  }
 };
 
 // --- PAYWALL COMPONENT ---
@@ -136,21 +62,11 @@ const PaywallModal = ({ onClose, onSuccess }: { onClose: () => void, onSuccess: 
     try {
         setLoading(true);
         await triggerHaptic(ImpactStyle.Heavy);
-        
-        // Simulating the checkout flow here. 
-        // If Stripe is configured, this will redirect away from the page.
-        // If Mock is configured, it will return success immediately.
-        const result = await initiateCheckout(APP_CONFIG.pricing.annualPrice, APP_CONFIG.pricing.currency);
-        
-        if (result.success) {
-            onSuccess();
-            onClose();
-        } else {
-            throw new Error(result.error || "Payment initiation failed");
-        }
+        await initiateCheckout(APP_CONFIG.pricing.annualPrice, APP_CONFIG.pricing.currency);
+        onSuccess();
+        onClose();
     } catch (error) {
-        console.error("Payment cancelled or failed", error);
-        alert("Payment could not be initiated. Please try again.");
+        console.error("Payment cancelled or failed");
     } finally {
         setLoading(false);
     }
@@ -188,19 +104,11 @@ const PaywallModal = ({ onClose, onSuccess }: { onClose: () => void, onSuccess: 
           <ul className="space-y-3 mb-8">
             <li className="flex items-center gap-3 text-sm font-medium">
               <div className="bg-brand-blue text-white p-0.5 rounded-full"><Check size={12} /></div>
-              Unlimited AI Insights
+              Unlimited PDF Reports
             </li>
             <li className="flex items-center gap-3 text-sm font-medium">
               <div className="bg-brand-blue text-white p-0.5 rounded-full"><Check size={12} /></div>
-              Unlimited Bank Accounts
-            </li>
-            <li className="flex items-center gap-3 text-sm font-medium">
-              <div className="bg-brand-blue text-white p-0.5 rounded-full"><Check size={12} /></div>
-              Full History & Trends
-            </li>
-            <li className="flex items-center gap-3 text-sm font-medium">
-              <div className="bg-brand-blue text-white p-0.5 rounded-full"><Check size={12} /></div>
-              PDF Export (Coming Soon)
+              Cross-Device Sync (Mobile/Web)
             </li>
             <li className="flex items-center gap-3 text-sm font-medium">
               <div className="bg-brand-blue text-white p-0.5 rounded-full"><Check size={12} /></div>
@@ -293,104 +201,22 @@ function App() {
   const [data, setData] = useState<BusinessData>(INITIAL_DATA);
   const [isPro, setIsPro] = useState(false);
   const [history, setHistory] = useState<HistoryRecord[]>([]);
-  
-  // Freemium limits for FREE users
-  const [aiInsightsUsed, setAiInsightsUsed] = useState(0);
-  const FREE_AI_INSIGHTS_LIMIT = 1; // 1 free AI insight per month
-  const FREE_ACCOUNTS_LIMIT = 3; // Max 3 bank accounts
 
-  const handleProUpgrade = () => {
-    setIsPro(true);
-    localStorage.setItem('numera_pro_status', 'true');
-    // Remove query param without refreshing to keep URL clean
-    if (window.history.pushState) {
-        const newurl = window.location.protocol + "//" + window.location.host + window.location.pathname;
-        window.history.pushState({path:newurl},'',newurl);
-    }
-  };
-
-  // Reset AI insights counter monthly
-  useEffect(() => {
-    const checkAndResetCounter = () => {
-      const lastReset = localStorage.getItem('numera_ai_reset_date');
-      const now = new Date();
-      const currentMonth = `${now.getFullYear()}-${now.getMonth()}`;
-      
-      if (lastReset !== currentMonth) {
-        localStorage.setItem('numera_ai_reset_date', currentMonth);
-        localStorage.setItem('numera_ai_used', '0');
-        setAiInsightsUsed(0);
-      } else {
-        const used = parseInt(localStorage.getItem('numera_ai_used') || '0');
-        setAiInsightsUsed(used);
-      }
-    };
-    
-    checkAndResetCounter();
-  }, []);
-
-  // Initialization Logic
   useEffect(() => {
     const init = async () => {
       try {
-        // 1. Setup Database
         const isDbReady = await setupDatabase();
-        
         if (isDbReady) {
-          // 2. Load Persisted Snapshot
           const savedData = await loadSnapshot();
           if (savedData) {
             setData(savedData);
           }
-          
-          // 3. Load Pro Status (Local)
           const savedProStatus = localStorage.getItem('numera_pro_status');
           if (savedProStatus === 'true') {
             setIsPro(true);
           }
-
-          // 4. Check for Stripe Redirects (Success or Cancel)
-          const params = new URLSearchParams(window.location.search);
-          const paymentSuccess = params.get('payment_success');
-          const paymentCanceled = params.get('payment_canceled');
-
-          if (paymentSuccess === 'true') {
-             setIsPro(true);
-             localStorage.setItem('numera_pro_status', 'true');
-             alert("Thank you! Pro features have been unlocked successfully.");
-          } else if (paymentCanceled === 'true') {
-             alert("Payment was canceled. No charges were made.");
-          }
-
-          // Clean URL parameters if present
-          if (paymentSuccess || paymentCanceled) {
-             if (window.history.pushState) {
-                 const newurl = window.location.protocol + "//" + window.location.host + window.location.pathname;
-                 window.history.pushState({path:newurl},'',newurl);
-             }
-          }
-
-          // 5. Load History
           const savedHistory = await getHistoryRecords();
           setHistory(savedHistory);
-          
-          // 6. Process recurring transactions
-          console.log('[Recurring] Checking for pending recurring transactions...');
-          const { toAdd, toNotify } = processPendingRecurring();
-          console.log('[Recurring] Found:', { toAdd: toAdd.length, toNotify: toNotify.length });
-          
-          if (toAdd.length > 0) {
-            console.log('[Recurring] Auto-adding transactions:', toAdd);
-            setData(prev => ({
-              ...prev,
-              transactions: [...prev.transactions, ...toAdd]
-            }));
-          }
-          
-          if (toNotify.length > 0) {
-            console.log('[Recurring] Items waiting for confirmation:', toNotify);
-            // TODO: Show notification modal
-          }
         }
       } catch (error) {
         console.error("Initialization failed:", error);
@@ -398,7 +224,6 @@ function App() {
         setIsInitialized(true);
       }
     };
-    
     init();
   }, []);
 
@@ -407,50 +232,24 @@ function App() {
   const [useStrictFormula, setUseStrictFormula] = useState(false);
   const [showPaywall, setShowPaywall] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
-  const [isLogging, setIsLogging] = useState(false);
-  const [showRecurring, setShowRecurring] = useState(false);
-  const [showTodo, setShowTodo] = useState(false);
-  const [showPricing, setShowPricing] = useState(false);
-  const [showHourlyRate, setShowHourlyRate] = useState(false);
-  const [showCashForecast, setShowCashForecast] = useState(false);
-  const [legalView, setLegalView] = useState<'privacy' | 'terms' | null>(null);
-  const [isToolsExpanded, setIsToolsExpanded] = useState(false);
-  
-  // Collapse States
-  const [isApExpanded, setIsApExpanded] = useState(true);
-  const [isOverheadsExpanded, setIsOverheadsExpanded] = useState(true);
 
-  // Persistence: Auto-save when data changes
   useEffect(() => {
     if (isInitialized) {
       saveSnapshot(data).catch(err => console.error("Auto-save failed", err));
     }
   }, [data, isInitialized]);
 
-  // Derived State
   const accountsReceivable = data.transactions.filter(t => t.type === 'INCOME');
   const accountsPayable = data.transactions.filter(t => t.type === 'EXPENSE');
-  const monthlyOverhead = data.monthlyOverhead || [];
-  const annualOverhead = data.annualOverhead || [];
   const bankAccounts = data.accounts.filter(a => a.type !== AccountType.CREDIT);
   const creditCards = data.accounts.filter(a => a.type === AccountType.CREDIT);
 
-  const totalOverhead = useMemo(() => {
-    const m = monthlyOverhead.reduce((acc, i) => acc.plus(new Decimal(i.amount || 0)), new Decimal(0));
-    const a = annualOverhead.reduce((acc, i) => acc.plus(new Decimal(i.amount || 0)), new Decimal(0));
-    return m.plus(a).toNumber();
-  }, [monthlyOverhead, annualOverhead]);
-
-  // Calculations
   const calculations: CalculationResult = useMemo(() => {
     const sumItems = (items: {amount: number}[]) => 
       items.reduce((acc, i) => acc.plus(new Decimal(i.amount || 0)), new Decimal(0));
 
     const totalAR = sumItems(accountsReceivable);
-    const totalOneOffAP = sumItems(accountsPayable);
-    const totalMonthlyAP = sumItems(monthlyOverhead);
-    const totalAnnualAP = sumItems(annualOverhead);
-    const totalAP = totalOneOffAP.plus(totalMonthlyAP).plus(totalAnnualAP);
+    const totalAP = sumItems(accountsPayable);
     const totalCredit = sumItems(creditCards);
     const totalBank = sumItems(bankAccounts);
 
@@ -463,10 +262,8 @@ function App() {
 
     const netReceivables = totalAR.minus(totalAP);
     const netBank = totalBank.minus(totalCredit);
-    
     const bneStrict = netReceivables.minus(netBank);
     const bneEquity = netReceivables.plus(netBank);
-
     const bne = useStrictFormula ? bneStrict : bneEquity;
     const operator = useStrictFormula ? '-' : '+';
     const bneFormulaStr = `(AR - AP) ${operator} (B - C)`;
@@ -482,9 +279,8 @@ function App() {
       bne: bne.toNumber(),
       bneFormulaStr
     };
-  }, [accountsReceivable, accountsPayable, monthlyOverhead, annualOverhead, creditCards, bankAccounts, useStrictFormula]);
+  }, [accountsReceivable, accountsPayable, creditCards, bankAccounts, useStrictFormula]);
 
-  // Handlers
   const handleUpdateTransactions = (type: 'INCOME' | 'EXPENSE', items: FinancialItem[]) => {
     const others = data.transactions.filter(t => t.type !== type);
     const updated = items.map(item => ({
@@ -492,38 +288,8 @@ function App() {
        type,
        date_occurred: (item as any).date_occurred || new Date().toISOString()
     })) as Transaction[];
-    
     setData(prev => ({ ...prev, transactions: [...others, ...updated] }));
   };
-  
-  const handleUpdateMonthly = (items: FinancialItem[]) => {
-    setData(prev => ({ ...prev, monthlyOverhead: items }));
-  };
-
-  const handleUpdateAnnual = (items: FinancialItem[]) => {
-    setData(prev => ({ ...prev, annualOverhead: items }));
-  };
-
-  const handleUpdatePricing = (items: PricingItem[]) => {
-    setData(prev => ({ ...prev, pricingSheet: items }));
-  };
-
-  const handleRecordTransaction = (tx: Transaction) => {
-    setData(prev => ({
-      ...prev,
-      transactions: [...prev.transactions, tx]
-    }));
-  };
-
-  const handleUpdateTargets = (targets: BudgetTargets) => {
-    setData(prev => ({ ...prev, targets }));
-  };
-  
-  const toggleTools = () => {
-    triggerHaptic(ImpactStyle.Medium);
-    setIsToolsExpanded(!isToolsExpanded);
-  };
-
 
   const handleUpdateBanks = (items: BankAccount[]) => {
     const others = data.accounts.filter(a => a.type === AccountType.CREDIT);
@@ -540,25 +306,30 @@ function App() {
     setData(prev => ({ ...prev, accounts: [...others, ...updated] }));
   };
 
+  const handleUpdateTargets = (targets: BudgetTargets) => {
+    setData(prev => ({ ...prev, targets }));
+  };
+
+  const handleProUpgrade = () => {
+    setIsPro(true);
+    localStorage.setItem('numera_pro_status', 'true');
+    alert("Welcome to Numera Pro! Export unlocked.");
+  };
+
   const handleExportClick = (e: React.MouseEvent) => {
     e.stopPropagation(); 
     triggerHaptic(ImpactStyle.Light);
-
     if (isPro) {
-        alert("Generating PDF Report... (Success)");
+      alert("Generating PDF Report... (Success)");
     } else {
-        setShowPaywall(true);
+      setShowPaywall(true);
     }
   };
 
   const handleLogBalance = async () => {
-    if (isLogging) return;
     await triggerHaptic(ImpactStyle.Heavy);
-    setIsLogging(true);
-    
     const assets = calculations.totalAR + calculations.totalBank;
     const liabilities = calculations.totalAP + calculations.totalCredit;
-
     const record: HistoryRecord = {
       id: crypto.randomUUID(),
       date: new Date().toISOString(),
@@ -570,53 +341,31 @@ function App() {
     try {
       await saveHistoryRecord(record);
       setHistory(prev => [record, ...prev]);
-      // alert("Balance Logged Successfully"); // Consider replacing alerts with a less intrusive toast notification system in the future
+      alert("Balance Logged Successfully");
     } catch (err) {
       console.error(err);
       alert("Failed to log balance");
-    } finally {
-      setIsLogging(false);
     }
   };
 
   const handleAiGenerate = async () => {
     await triggerHaptic(ImpactStyle.Medium);
-    
-    // Check if free user has exceeded limit
-    if (!isPro && aiInsightsUsed >= FREE_AI_INSIGHTS_LIMIT) {
-      setShowPaywall(true);
-      return;
-    }
-    
-    try {
-        setIsGeneratingAi(true);
-        const bankDetails = Object.entries(calculations.bankBreakdown)
-            .map(([name, amount]) => `${name}: $${amount.toFixed(2)}`)
-            .join(', ');
-            
-        const result = await generateFinancialInsight(calculations, bankDetails);
-        setAiInsight(result);
-        
-        // Increment usage counter for free users
-        if (!isPro) {
-          const newCount = aiInsightsUsed + 1;
-          setAiInsightsUsed(newCount);
-          localStorage.setItem('numera_ai_used', newCount.toString());
-        }
-    } catch (e) {
-        setAiInsight("Unable to generate insight at this time.");
-    } finally {
-        setIsGeneratingAi(false);
-    }
+    setIsGeneratingAi(true);
+    const bankDetails = Object.entries(calculations.bankBreakdown)
+        .map(([name, amount]) => `${name}: $${amount.toFixed(2)}`)
+        .join(', ');
+    const result = await generateFinancialInsight(calculations, bankDetails);
+    setAiInsight(result);
+    setIsGeneratingAi(false);
   };
 
   const handleClearData = async () => {
     await triggerHaptic(ImpactStyle.Heavy);
     if (window.confirm("Are you sure you want to clear all data? This cannot be undone.")) {
-      setData({ transactions: [], accounts: [] });
-      if (Capacitor.getPlatform() === 'web') {
-        localStorage.removeItem('numera_web_db');
-      }
+      setData(INITIAL_DATA);
+      setHistory([]);
+      localStorage.removeItem('numera_mock_db');
+      localStorage.removeItem('numera_mock_history');
     }
   };
 
@@ -646,9 +395,7 @@ function App() {
         <div className="max-w-md w-full text-center space-y-4">
            <Database className="w-16 h-16 mx-auto text-brand-blue animate-pulse" />
            <h1 className="text-2xl font-extrabold text-black uppercase">Initializing Core</h1>
-           <p className="text-xs font-mono text-gray-500 uppercase tracking-widest">
-             Securing Local Storage...
-           </p>
+           <p className="text-xs font-mono text-gray-500 uppercase tracking-widest">Securing Local Storage...</p>
         </div>
       </div>
     );
@@ -658,98 +405,41 @@ function App() {
     <div 
       className="min-h-screen bg-brand-white p-3 md:p-8 pb-32 font-sans relative"
       onClick={handleBackgroundClick}
-      style={{
-        paddingTop: 'env(safe-area-inset-top)',
-        paddingBottom: 'env(safe-area-inset-bottom)'
-      }}
+      style={{ paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
-      {showPaywall && (
-        <PaywallModal 
-            onClose={() => setShowPaywall(false)} 
-            onSuccess={handleProUpgrade} 
-        />
-      )}
-
-      {showHistory && (
-        <HistoryModal 
-          onClose={() => setShowHistory(false)}
-          history={history}
-        />
-      )}
-      
-      {legalView && (
-        <LegalModal 
-          type={legalView} 
-          onClose={() => setLegalView(null)} 
-        />
-      )}
+      {showPaywall && <PaywallModal onClose={() => setShowPaywall(false)} onSuccess={handleProUpgrade} />}
+      {showHistory && <HistoryModal onClose={() => setShowHistory(false)} history={history} />}
       
       <div className="max-w-7xl mx-auto space-y-8 md:space-y-12">
         <header className="flex flex-col xl:flex-row justify-between items-start xl:items-end gap-6 border-b-4 border-black pb-6">
           <div>
             <div className="flex items-center gap-3 mb-2">
               <SquareActivity className="text-brand-blue w-8 h-8 md:w-10 md:h-10" strokeWidth={2.5} />
-              <h1 className="text-4xl md:text-5xl font-extrabold tracking-tighter text-black">
-                {APP_CONFIG.branding.name}
-              </h1>
+              <h1 className="text-4xl md:text-5xl font-extrabold tracking-tighter text-black">{APP_CONFIG.branding.name}</h1>
               {isPro && <div className="bg-black text-white px-2 py-0.5 text-xs font-bold uppercase rounded-sm flex items-center gap-1"><Crown size={12}/> PRO</div>}
             </div>
             <p className="text-sm md:text-lg font-medium text-black">{APP_CONFIG.branding.description}</p>
           </div>
           
-          <div className="flex flex-col sm:flex-row sm:flex-wrap items-start md:items-end gap-4 w-full md:w-auto">
-            {/* History and Capture Buttons */}
+          <div className="flex flex-col md:flex-row items-start md:items-end gap-4 w-full md:w-auto">
             <div className="flex gap-2 w-full md:w-auto">
-               <button
-                 onClick={() => setShowHistory(true)}
-                 className="flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-3 bg-white text-black font-bold uppercase text-sm border-2 border-black hover:bg-gray-100 transition-all"
-               >
-                 <History size={18} />
-                 History
+               <button onClick={() => setShowHistory(true)} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-3 bg-white text-black font-bold uppercase text-sm border-2 border-black hover:bg-gray-100 transition-all">
+                 <History size={18} /> History
                </button>
-               <button
-                 onClick={handleLogBalance}
-                 disabled={isLogging}
-                 className="flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-3 bg-black text-white font-bold uppercase text-sm border-2 border-transparent hover:bg-brand-blue hover:shadow-swiss transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-               >
-                 {isLogging ? (
-                   <>
-                     <RefreshCcw size={18} className="animate-spin" />
-                     Logging...
-                   </>
-                 ) : (
-                   <>
-                     <Save size={18} />
-                     Log Balance
-                   </>
-                 )}
+               <button onClick={handleLogBalance} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-3 bg-black text-white font-bold uppercase text-sm border-2 border-transparent hover:bg-brand-blue hover:shadow-swiss transition-all">
+                 <Save size={18} /> Log Balance
                </button>
             </div>
-
-            <button 
-              onClick={handleExportClick}
-              className={`flex items-center justify-center gap-2 px-6 py-3 font-bold uppercase text-sm border-2 transition-all w-full md:w-auto ${isPro ? 'bg-brand-blue text-white border-black hover:bg-blue-600' : 'bg-black text-white border-transparent hover:bg-gray-800'}`}
-            >
+            <button onClick={handleExportClick} className={`flex items-center justify-center gap-2 px-6 py-3 font-bold uppercase text-sm border-2 transition-all w-full md:w-auto ${isPro ? 'bg-brand-blue text-white border-black hover:bg-blue-600' : 'bg-black text-white border-transparent hover:bg-gray-800'}`}>
               {isPro ? <Download size={18} /> : <Lock size={18} />}
               {isPro ? "Export Report" : "Unlock Export"}
             </button>
-            
             <div className="flex flex-col items-start md:items-end gap-1 w-full md:w-auto">
               <span className="text-xs font-bold uppercase tracking-widest text-gray-500">Mode</span>
               <div className="flex border-2 border-black w-full md:w-auto">
-                  <button 
-                    onClick={(e) => { e.stopPropagation(); toggleFormula(false); }}
-                    className={`flex-1 md:flex-none px-4 py-2 text-sm font-bold uppercase transition-colors ${!useStrictFormula ? 'bg-brand-blue text-white' : 'bg-white text-black hover:bg-gray-100'}`}
-                  >
-                      Standard
-                  </button>
+                  <button onClick={(e) => { e.stopPropagation(); toggleFormula(false); }} className={`flex-1 md:flex-none px-4 py-2 text-sm font-bold uppercase transition-colors ${!useStrictFormula ? 'bg-brand-blue text-white' : 'bg-white text-black hover:bg-gray-100'}`}>Standard</button>
                   <div className="w-0.5 bg-black"></div>
-                  <button 
-                    onClick={(e) => { e.stopPropagation(); toggleFormula(true); }}
-                    className={`flex-1 md:flex-none px-4 py-2 text-sm font-bold uppercase transition-colors ${useStrictFormula ? 'bg-brand-blue text-white' : 'bg-white text-black hover:bg-gray-100'}`}
-                  >
-                      Strict
-                  </button>
+                  <button onClick={(e) => { e.stopPropagation(); toggleFormula(true); }} className={`flex-1 md:flex-none px-4 py-2 text-sm font-bold uppercase transition-colors ${useStrictFormula ? 'bg-brand-blue text-white' : 'bg-white text-black hover:bg-gray-100'}`}>Strict</button>
               </div>
             </div>
           </div>
@@ -759,125 +449,57 @@ function App() {
           <div className="lg:col-span-8 bg-white border-2 border-black p-4 md:p-8 shadow-swiss relative">
               <div className="flex flex-col sm:flex-row justify-between items-start mb-6 gap-2">
                 <h2 className="text-lg md:text-xl font-bold uppercase tracking-tight">Business Net Exact</h2>
-                <span className="font-mono text-xs bg-black text-white px-2 py-1">
-                  {calculations.bneFormulaStr}
-                </span>
+                <span className="font-mono text-xs bg-black text-white px-2 py-1">{calculations.bneFormulaStr}</span>
               </div>
-              
-              <div className="font-mono text-5xl md:text-7xl font-bold tracking-tight text-black mb-8 break-all">
-                {APP_CONFIG.branding.currencySymbol}{calculations.bne.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </div>
-
+              <div className="font-mono text-5xl md:text-7xl font-bold tracking-tight text-black mb-8 break-all">{APP_CONFIG.branding.currencySymbol}{calculations.bne.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 md:gap-8 border-t-2 border-black pt-6">
                 <div>
                   <span className="text-xs font-bold uppercase text-gray-500 block mb-1">Net Receivables</span>
-                  <span className={`text-xl md:text-2xl font-mono font-bold ${calculations.netReceivables >= 0 ? 'text-black' : 'text-red-600'}`}>
-                    {APP_CONFIG.branding.currencySymbol}{calculations.netReceivables.toLocaleString()}
-                  </span>
+                  <span className={`text-xl md:text-2xl font-mono font-bold ${calculations.netReceivables >= 0 ? 'text-black' : 'text-red-600'}`}>{APP_CONFIG.branding.currencySymbol}{calculations.netReceivables.toLocaleString()}</span>
                 </div>
                 <div>
                   <span className="text-xs font-bold uppercase text-gray-500 block mb-1">Net Liquid</span>
-                  <span className={`text-xl md:text-2xl font-mono font-bold ${calculations.netBank >= 0 ? 'text-brand-blue' : 'text-red-600'}`}>
-                    {APP_CONFIG.branding.currencySymbol}{calculations.netBank.toLocaleString()}
-                  </span>
+                  <span className={`text-xl md:text-2xl font-mono font-bold ${calculations.netBank >= 0 ? 'text-brand-blue' : 'text-red-600'}`}>{APP_CONFIG.branding.currencySymbol}{calculations.netBank.toLocaleString()}</span>
                 </div>
               </div>
           </div>
-
           <div className="lg:col-span-4 flex flex-col gap-6 md:gap-8">
             <div className="bg-white border-2 border-black p-4 md:p-6 flex-1 shadow-swiss flex flex-col justify-center min-h-[140px]">
               <h3 className="text-sm font-bold uppercase mb-2 md:mb-4 text-gray-500">Liquid Assets</h3>
-              <div className="text-3xl md:text-4xl font-mono font-bold text-black">
-                {APP_CONFIG.branding.currencySymbol}{calculations.totalBank.toLocaleString()}
-              </div>
+              <div className="text-3xl md:text-4xl font-mono font-bold text-black">{APP_CONFIG.branding.currencySymbol}{calculations.totalBank.toLocaleString()}</div>
             </div>
             <div className="bg-brand-black text-white p-4 md:p-6 flex-1 shadow-swiss border-2 border-black min-h-[140px]">
                <h3 className="text-sm font-bold uppercase mb-2 md:mb-4 text-gray-400">Total Liability</h3>
-               <div className="text-3xl font-mono font-bold">
-                 {APP_CONFIG.branding.currencySymbol}{(calculations.totalAP + calculations.totalCredit).toLocaleString()}
-               </div>
+               <div className="text-3xl font-mono font-bold">{APP_CONFIG.branding.currencySymbol}{(calculations.totalAP + calculations.totalCredit).toLocaleString()}</div>
             </div>
           </div>
         </div>
 
+        <div>
+          <BudgetPlanner
+            targets={data.targets}
+            actuals={{
+              ar: calculations.totalAR,
+              ap: calculations.totalAP,
+              credit: calculations.totalCredit
+            }}
+            onUpdate={handleUpdateTargets}
+          />
+        </div>
+
         <div className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-8 items-start">
           <div className="space-y-8">
-            <BankInput accounts={bankAccounts} onUpdate={handleUpdateBanks} defaultExpanded={true} />
-            <FinancialInput title="Credit Cards" items={creditCards} onUpdate={handleUpdateCredit} icon={<CreditCard className="text-black" size={24} />} defaultExpanded={true} />
+            <BankInput accounts={bankAccounts} onUpdate={handleUpdateBanks} />
+            <FinancialInput title="Credit Cards" items={creditCards} onUpdate={handleUpdateCredit} icon={<CreditCard className="text-black" size={24} />} />
           </div>
           <div className="space-y-8">
-            <FinancialInput title="Accounts Receivable" items={accountsReceivable} onUpdate={(items) => handleUpdateTransactions('INCOME', items)} icon={<ArrowRightLeft className="text-black" size={24} />} defaultExpanded={true} />
-            
-            {/* UNIFIED ACCOUNTS PAYABLE SECTION */}
-            <div className="p-4 md:p-6 bg-white border-2 border-black shadow-swiss flex flex-col">
-              <div 
-                className="flex justify-between items-center mb-8 border-b-2 border-black pb-4 shrink-0 cursor-pointer group select-none"
-                onClick={() => { triggerHaptic(ImpactStyle.Light); setIsApExpanded(!isApExpanded); }}
-              >
-                <div className="flex items-center gap-3">
-                  <div className="text-gray-400 group-hover:text-black transition-colors">
-                    {isApExpanded ? <ChevronUp size={22} /> : <ChevronDown size={22} />}
-                  </div>
-                  <Wallet className="text-black" size={24} />
-                  <h3 className="text-lg font-bold uppercase tracking-tight group-hover:text-brand-blue transition-colors">Accounts Payable</h3>
-                </div>
-                <span className="text-xl font-mono font-bold">
-                  ${calculations.totalAP.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </span>
-              </div>
-
-              {isApExpanded && (
-                <div className="space-y-12 animate-in fade-in slide-in-from-top-2 duration-200">
-                  {/* Overheads Category Group */}
-                  <div className="border-2 border-black p-4 bg-gray-50/40 relative">
-                      <div 
-                        className="flex items-center gap-2 mb-6 border-b border-black pb-2 cursor-pointer group select-none"
-                        onClick={() => { triggerHaptic(ImpactStyle.Light); setIsOverheadsExpanded(!isOverheadsExpanded); }}
-                      >
-                          <div className="text-gray-400 group-hover:text-black transition-colors">
-                            {isOverheadsExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-                          </div>
-                          <Layers size={18} className="text-brand-blue" />
-                          <h4 className="font-extrabold uppercase text-sm tracking-tight group-hover:text-black transition-colors">Overheads</h4>
-                          <div className="ml-auto font-mono text-xs font-bold bg-black text-white px-2 py-0.5">
-                              ${totalOverhead.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                          </div>
-                      </div>
-                      
-                      {isOverheadsExpanded && (
-                        <div className="space-y-8 animate-in fade-in slide-in-from-top-2 duration-200">
-                            <FinancialInput 
-                            title="Monthly" 
-                            items={monthlyOverhead} 
-                            onUpdate={handleUpdateMonthly} 
-                            icon={<CalendarDays className="text-brand-blue" size={18} />} 
-                            variant="nested"
-                            defaultExpanded={false}
-                            />
-
-                            <FinancialInput 
-                            title="Annual" 
-                            items={annualOverhead} 
-                            onUpdate={handleUpdateAnnual} 
-                            icon={<CalendarDays className="text-black" size={18} />} 
-                            variant="nested"
-                            defaultExpanded={false}
-                            />
-                        </div>
-                      )}
-                  </div>
-
-                  <FinancialInput
-                    title="One-Off Expenses"
-                    items={accountsPayable}
-                    onUpdate={(items) => handleUpdateTransactions('EXPENSE', items)}
-                    icon={<Receipt className="text-black" size={20} />}
-                    variant="nested"
-                    defaultExpanded={true}
-                  />
-                </div>
-              )}
-            </div>
+            <FinancialInput title="Accounts Receivable" items={accountsReceivable} onUpdate={(items) => handleUpdateTransactions('INCOME', items)} icon={<ArrowRightLeft className="text-black" size={24} />} />
+             <FinancialInput
+              title="Accounts Payable"
+              items={accountsPayable}
+              onUpdate={(items) => handleUpdateTransactions('EXPENSE', items)}
+              icon={<Wallet className="text-black" size={24} />}
+            />
           </div>
 
           <div className="space-y-8 lg:col-span-2 2xl:col-span-1">
@@ -939,65 +561,11 @@ function App() {
           </div>
         </div>
 
-
-        <div className="space-y-6">
-           <button 
-             onClick={toggleTools}
-             className="w-full flex items-center justify-between group py-2 border-b-2 border-black/10 hover:border-black transition-all"
-           >
-              <div className="flex items-center gap-2">
-                 <Wrench size={20} className={`${isToolsExpanded ? 'text-brand-blue' : 'text-gray-400'} group-hover:text-brand-blue transition-colors`} />
-                 <h2 className={`text-xl font-extrabold uppercase tracking-tight ${isToolsExpanded ? 'text-black' : 'text-gray-400'} group-hover:text-black transition-colors`}>
-                   Sales & Billing Tools
-                 </h2>
-              </div>
-              <div className="p-1 border-2 border-transparent group-hover:border-black transition-all">
-                {isToolsExpanded ? <ChevronUp size={24} /> : <ChevronDown size={24} />}
-              </div>
-           </button>
-           
-           {isToolsExpanded && (
-             <div className="animate-in fade-in slide-in-from-top-4 duration-300">
-                <BusinessTools 
-                  isPro={isPro} 
-                  onShowPaywall={() => setShowPaywall(true)} 
-                  onRecordToAR={handleRecordTransaction} 
-                  targets={data.targets}
-                  actuals={{
-                    ar: calculations.totalAR,
-                    ap: calculations.totalAP,
-                    credit: calculations.totalCredit
-                  }}
-                  onUpdateTargets={handleUpdateTargets}
-                  pricingSheet={data.pricingSheet}
-                  onUpdatePricing={handleUpdatePricing}
-                />
-             </div>
-           )}
-        </div>
-
-        {showRecurring && (
-          <RecurringTransactions
-            isPro={isPro}
-            onUpgradeClick={() => { setShowRecurring(false); setShowPaywall(true); }}
-            onClose={() => setShowRecurring(false)}
-          />
-        )}
-
-        {showCashForecast && (
-          <CashFlowForecast
-            currentBNE={calculations.bne}
-            isPro={isPro}
-            onUpgradeClick={() => { setShowCashForecast(false); setShowPaywall(true); }}
-            onClose={() => setShowCashForecast(false)}
-          />
-        )}
-
         <footer className="border-t-4 border-black mt-16 pt-12 pb-8">
            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6 text-sm font-bold">
               <div className="flex flex-col sm:flex-row gap-4 sm:gap-8">
-                  <button onClick={() => setLegalView('privacy')} className="hover:text-brand-blue underline decoration-2 text-left">Privacy Policy</button>
-                  <button onClick={() => setLegalView('terms')} className="hover:text-brand-blue underline decoration-2 text-left">Terms of Use</button>
+                  <a href={APP_CONFIG.legal.privacyUrl} className="hover:text-brand-blue underline decoration-2">Privacy Policy</a>
+                  <a href={APP_CONFIG.legal.termsUrl} className="hover:text-brand-blue underline decoration-2">Terms of Use</a>
               </div>
               <button 
                 onClick={(e) => { e.stopPropagation(); handleClearData(); }}

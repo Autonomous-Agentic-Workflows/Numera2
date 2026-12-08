@@ -1,0 +1,17 @@
+# Compiled JavaScript
+lib/
+
+# Node modules
+node_modules/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# Firebase
+.runtimeconfig.json
+.secret.local
+
+# Typescript
+tsconfig.tsbuildinfo

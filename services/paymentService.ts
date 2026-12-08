@@ -1,8 +1,6 @@
 import { APP_CONFIG } from '../config';
 
-// Direct Stripe Payment Link
-const STRIPE_PAYMENT_LINK = 'https://buy.stripe.com/3cI28saXW5BS6SoaOT1RC02';
-
+// Interface for payment intent results
 export interface PaymentResult {
   success: boolean;
   transactionId?: string;
@@ -10,20 +8,22 @@ export interface PaymentResult {
 }
 
 /**
- * Initiates the checkout process via Stripe Payment Link.
- * Opens in new tab to keep current app state.
+ * Abstraction for initiating a checkout process.
+ * currently logs to console, but designed to hook into Stripe/PayPal SDKs.
  */
 export const initiateCheckout = async (amount: number, currency: string = 'USD'): Promise<PaymentResult> => {
-  console.log(`[PaymentService] Opening Stripe payment link in new tab`);
-
-  try {
-    // Open Stripe in new tab instead of redirecting
-    window.open(STRIPE_PAYMENT_LINK, '_blank');
-    return { success: true };
-  } catch (error) {
-    console.error('Payment Error:', error);
-    return { success: false, error: 'Failed to open payment window.' };
-  }
+  console.log(`[PaymentService] Initiating checkout for ${currency} ${amount.toFixed(2)}`);
+  
+  // TODO: Replace with actual Stripe/PayPal implementation
+  // This structure allows switching providers without refactoring the UI
+  
+  return new Promise((resolve) => {
+    setTimeout(() => {
+      // Simulate success for dev environment
+      console.log(`[PaymentService] Transaction Mock Success`);
+      resolve({ success: true, transactionId: `mock_${Date.now()}` });
+    }, 1000);
+  });
 };
 
 export const getFormattedPrice = () => {
