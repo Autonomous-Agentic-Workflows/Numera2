@@ -1,0 +1,21 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /entitlements/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    match /stripe_events/{eventId} {
+      allow read, write: if false;
+    }
+
+    match /stripe_customer_uid/{customerId} {
+      allow read, write: if false;
+    }
+
+    match /stripe_subscription_uid/{subscriptionId} {
+      allow read, write: if false;
+    }
+  }
+}

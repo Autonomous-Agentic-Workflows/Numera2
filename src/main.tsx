@@ -3,6 +3,11 @@ import ReactDOM from 'react-dom/client';
 import '@/styles/index.css';
 import App from '@/App';
 import ErrorBoundary from '@/components/layout/ErrorBoundary';
+import { initAppCheck } from '@/config/firebase';
+import { ensureFirebaseUser } from '@/services/authService';
+
+initAppCheck();
+void ensureFirebaseUser();
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {

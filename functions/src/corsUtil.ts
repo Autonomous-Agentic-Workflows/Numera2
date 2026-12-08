@@ -40,11 +40,9 @@ export function withCors(
       }
       return;
     }
-    void Promise.resolve(handler()).catch((error: unknown) => {
+    void Promise.resolve(handler()).catch(() => {
       if (!response.headersSent) {
-        const message =
-          error instanceof Error ? error.message : "Internal Server Error";
-        response.status(500).json({ error: message });
+        response.status(500).json({ error: "Internal Server Error" });
       }
     });
   });

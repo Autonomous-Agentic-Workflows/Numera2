@@ -26,7 +26,6 @@
   },
   "include": ["src"],
   "exclude": [
-    "src/components/payment/**",
-    "src/config/firebase.ts"
+    "src/components/payment/**"
   ]
 }

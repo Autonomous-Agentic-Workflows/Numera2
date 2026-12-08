@@ -1,7 +1,7 @@
 {
   "name": "numera-functions",
   "private": true,
-  "main": "lib/index-Homebook.js",
+  "main": "lib/index.js",
   "scripts": {
     "build": "tsc",
     "test": "tsx --test src/**/*.test.ts"

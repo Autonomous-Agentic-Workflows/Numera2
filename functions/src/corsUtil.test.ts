@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { IncomingMessage, ServerResponse } from "node:http";
+import type { Request, Response } from "express";
 import { createOriginCors, withCors } from "./corsUtil";
 
-function mockResponse(): ServerResponse & {
+function mockResponse(): Response & {
   statusCode: number;
   body: unknown;
   ended: boolean;
@@ -22,7 +22,7 @@ function mockResponse(): ServerResponse & {
       this.ended = true;
       return this;
     },
-  } as ServerResponse & { statusCode: number; body: unknown; ended: boolean };
+  } as Response & { statusCode: number; body: unknown; ended: boolean };
 }
 
 describe("withCors", () => {
@@ -31,7 +31,7 @@ describe("withCors", () => {
     const req = {
       method: "POST",
       headers: { origin: "https://evil.com" },
-    } as IncomingMessage;
+    } as Request;
     const res = mockResponse();
     let handlerRan = false;
 

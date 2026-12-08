@@ -33,7 +33,8 @@ import RecurringTransactions from './components/financial/RecurringTransactions'
 import ToolsModal from './components/ToolsModal';
 import { generateFinancialInsight } from './services/geminiService';
 import { APP_CONFIG } from './config/constants';
-import { openStripePaymentLink, getFormattedPrice } from './services/paymentService';
+import { createServerCheckoutSession, getFormattedPrice } from './services/paymentService';
+import { subscribeToAuthState } from './services/authService';
 import { fetchServerProEntitlement } from './services/entitlementService';
 import { triggerHaptic } from './services/hapticService';
 import { ImpactStyle } from '@capacitor/haptics';
@@ -124,13 +125,13 @@ const PaywallModal = ({
         setLoading(true);
         await triggerHaptic(ImpactStyle.Heavy);
 
-        const result = await openStripePaymentLink();
+        const result = await createServerCheckoutSession();
 
-        if (result.opened) {
+        if (result.success) {
             onPaymentLinkOpened();
             onClose();
         } else {
-            throw new Error(result.error || "Payment link could not be opened");
+            throw new Error(result.error || "Checkout could not be started");
         }
     } catch (error) {
         console.error("Payment cancelled or failed", error);
@@ -380,6 +381,12 @@ function App() {
     };
     
     init();
+  }, []);
+
+  useEffect(() => {
+    return subscribeToAuthState(() => {
+      void fetchServerProEntitlement().then(setIsPro);
+    });
   }, []);
 
   const [aiInsight, setAiInsight] = useState<string>('');
