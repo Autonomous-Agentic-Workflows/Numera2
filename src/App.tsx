@@ -19,13 +19,26 @@ import {
   Save,
   Shield,
   FileText,
-  Wrench
+  Wrench,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 import { BarChart, Bar, XAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 import { Capacitor } from '@capacitor/core';
 import { Keyboard } from '@capacitor/keyboard';
 
-import { FinancialItem, BusinessData, CalculationResult, BankAccount, AccountType, Transaction, HistoryRecord } from './types';
+import {
+  FinancialItem,
+  BusinessData,
+  CalculationResult,
+  BankAccount,
+  AccountType,
+  Transaction,
+  HistoryRecord,
+  BudgetTargets,
+  PricingItem,
+} from './types';
+import BusinessTools from '../components/BusinessTools';
 import FinancialInput from './components/financial/FinancialInput';
 import BankInput from './components/financial/BankInput';
 import RecurringTransactions from './components/financial/RecurringTransactions';
@@ -387,6 +400,7 @@ function App() {
   const [showHistory, setShowHistory] = useState(false);
   const [showRecurring, setShowRecurring] = useState(false);
   const [showTools, setShowTools] = useState(false);
+  const [isToolsExpanded, setIsToolsExpanded] = useState(false);
   const [legalView, setLegalView] = useState<'privacy' | 'terms' | null>(null);
 
   // Persistence: Auto-save when data changes
@@ -428,6 +442,26 @@ function App() {
 
   const handleUpdateAnnual = (items: FinancialItem[]) => {
     setData((prev) => ({ ...prev, annualOverhead: items }));
+  };
+
+  const handleUpdatePricing = (items: PricingItem[]) => {
+    setData((prev) => ({ ...prev, pricingSheet: items }));
+  };
+
+  const handleRecordTransaction = (tx: Transaction) => {
+    setData((prev) => ({
+      ...prev,
+      transactions: [...prev.transactions, tx],
+    }));
+  };
+
+  const handleUpdateTargets = (targets: BudgetTargets) => {
+    setData((prev) => ({ ...prev, targets }));
+  };
+
+  const toggleTools = () => {
+    triggerHaptic(ImpactStyle.Medium);
+    setIsToolsExpanded((prev) => !prev);
   };
 
   const handleUpdateBanks = (items: BankAccount[]) => {
@@ -831,6 +865,48 @@ function App() {
                  </div>
               </div>
           </div>
+        </div>
+
+        <div className="space-y-6">
+          <button
+            type="button"
+            onClick={toggleTools}
+            className="w-full flex items-center justify-between group py-2 border-b-2 border-black/10 hover:border-black transition-all"
+          >
+            <div className="flex items-center gap-2">
+              <Wrench
+                size={20}
+                className={`${isToolsExpanded ? 'text-brand-blue' : 'text-gray-400'} group-hover:text-brand-blue transition-colors`}
+              />
+              <h2
+                className={`text-xl font-extrabold uppercase tracking-tight ${isToolsExpanded ? 'text-black' : 'text-gray-400'} group-hover:text-black transition-colors`}
+              >
+                Sales & Billing Tools
+              </h2>
+            </div>
+            <div className="p-1 border-2 border-transparent group-hover:border-black transition-all">
+              {isToolsExpanded ? <ChevronUp size={24} /> : <ChevronDown size={24} />}
+            </div>
+          </button>
+
+          {isToolsExpanded && (
+            <div className="animate-in fade-in slide-in-from-top-4 duration-300">
+              <BusinessTools
+                isPro={isPro}
+                onShowPaywall={() => setShowPaywall(true)}
+                onRecordToAR={handleRecordTransaction}
+                targets={data.targets}
+                actuals={{
+                  ar: calculations.totalAR,
+                  ap: calculations.totalAP,
+                  credit: calculations.totalCredit,
+                }}
+                onUpdateTargets={handleUpdateTargets}
+                pricingSheet={data.pricingSheet}
+                onUpdatePricing={handleUpdatePricing}
+              />
+            </div>
+          )}
         </div>
 
         {/* Modals */}

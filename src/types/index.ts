@@ -28,6 +28,20 @@ export interface BudgetTargets {
   creditTarget: number;
 }
 
+export interface BusinessProfile {
+  name: string;
+  address: string;
+  email: string;
+  phone: string;
+}
+
+export interface LineItem {
+  id: string;
+  description: string;
+  quantity: number;
+  rate: number;
+}
+
 export interface PricingItem {
   id: string;
   name: string;

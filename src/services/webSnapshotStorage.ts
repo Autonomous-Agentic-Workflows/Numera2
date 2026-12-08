@@ -17,6 +17,7 @@ export const SOLVENTLESS_DB_KEY = 'Solventless_mock_db';
 export const SOLVENTLESS_HISTORY_KEY = 'Solventless_mock_history';
 export const DOCS_KEY = 'numera_docs';
 export const SOLVENTLESS_DOCS_KEY = 'Solventless_docs';
+export const SOLVENTLESS_SETTING_BUSINESS_PROFILE_KEY = 'Solventless_setting_business_profile';
 export const COGS_KEY = 'numera_cogs';
 export const SOLVENTLESS_COGS_KEY = 'Solventless_cogs';
 export const TODOS_KEY = 'numera_todos';

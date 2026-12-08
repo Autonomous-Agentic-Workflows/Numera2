@@ -9,7 +9,6 @@ import {
   SOLVENTLESS_HISTORY_KEY,
   SOLVENTLESS_TODOS_KEY,
   WEB_DB_KEY,
-  WEB_HISTORY_KEY,
   appendWebHistoryRecord,
   COGS_KEY,
   createEmptyBusinessData,

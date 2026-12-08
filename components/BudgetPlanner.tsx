@@ -1,6 +1,6 @@
 import React from 'react';
 import { Target, AlertCircle, CheckCircle } from 'lucide-react';
-import { BudgetTargets } from '../types';
+import { BudgetTargets } from '@/types';
 
 interface BudgetPlannerProps {
   targets: BudgetTargets;

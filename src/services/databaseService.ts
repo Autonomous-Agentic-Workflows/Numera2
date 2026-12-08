@@ -16,6 +16,7 @@ import {
   LEGACY_DB_KEY,
   LEGACY_HISTORY_KEY,
   SOLVENTLESS_DOCS_KEY,
+  SOLVENTLESS_SETTING_BUSINESS_PROFILE_KEY,
   WEB_DB_KEY,
   WEB_HISTORY_KEY,
   appendWebHistoryRecord,
@@ -373,6 +374,30 @@ export const saveDocument = async (doc: BusinessDocument): Promise<void> => {
   ]);
 };
 
+export const deleteDocument = async (id: string): Promise<void> => {
+  if (Capacitor.getPlatform() === 'web') {
+    const storage = webStorage();
+    const raw =
+      readStorageItemWithSolventlessFallback(storage, DOCS_KEY, SOLVENTLESS_DOCS_KEY) ||
+      '[]';
+    let docs: BusinessDocument[];
+    try {
+      docs = JSON.parse(raw);
+    } catch {
+      docs = [];
+    }
+    if (!Array.isArray(docs)) {
+      docs = [];
+    }
+    const filtered = docs.filter((d) => d.id !== id);
+    localStorage.setItem(DOCS_KEY, JSON.stringify(filtered));
+    return;
+  }
+
+  if (!db) return;
+  await db.run('DELETE FROM documents WHERE id = ?', [id]);
+};
+
 export const getDocuments = async (): Promise<BusinessDocument[]> => {
   if (Capacitor.getPlatform() === 'web') {
     const storage = webStorage();
@@ -394,7 +419,15 @@ export const getDocuments = async (): Promise<BusinessDocument[]> => {
 
 export const getSetting = async (key: string): Promise<string | null> => {
   if (Capacitor.getPlatform() === 'web') {
-    return localStorage.getItem(`numera_setting_${key}`);
+    const storage = webStorage();
+    const primary = storage.getItem(`numera_setting_${key}`);
+    if (primary !== null) {
+      return primary;
+    }
+    if (key === 'business_profile') {
+      return storage.getItem(SOLVENTLESS_SETTING_BUSINESS_PROFILE_KEY);
+    }
+    return null;
   }
 
   if (!db) return null;

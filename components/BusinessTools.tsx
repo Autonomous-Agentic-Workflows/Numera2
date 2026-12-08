@@ -23,10 +23,11 @@ import {
   RefreshCw
 } from 'lucide-react';
 import { Decimal } from 'decimal.js';
-import { LineItem, BusinessDocument, Transaction, BusinessProfile, BudgetTargets, PricingItem } from '../types';
-import { triggerHaptic } from '../services/hapticService';
+import { LineItem, BusinessDocument, Transaction, BusinessProfile, BudgetTargets, PricingItem } from '@/types';
+import { triggerHaptic } from '@/services/hapticService';
 import { ImpactStyle } from '@capacitor/haptics';
-import { saveDocument, getDocuments, deleteDocument, getSetting, setSetting } from '../services/databaseService';
+import { saveDocument, getDocuments, deleteDocument, setSetting } from '@/services/databaseService';
+import { loadSalesBillingToolsBootstrap } from '@/services/salesBillingPortal';
 import BudgetPlanner from './BudgetPlanner';
 import PricingCalculator from './PricingCalculator';
 
@@ -76,9 +77,10 @@ const BusinessTools: React.FC<BusinessToolsProps> = ({
 
   useEffect(() => {
     const loadToolsData = async () => {
-      const docs = await getDocuments();
-      const savedProfile = await getSetting('business_profile');
-      if (savedProfile) setProfile(JSON.parse(savedProfile));
+      const { docs, savedProfile } = await loadSalesBillingToolsBootstrap();
+      if (savedProfile) {
+        setProfile(savedProfile);
+      }
       setSavedDocs(docs);
       setIsLoading(false);
     };
