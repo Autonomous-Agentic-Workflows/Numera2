@@ -363,6 +363,7 @@ export const saveDocument = async (doc: BusinessDocument): Promise<void> => {
     } else {
       docs.unshift(doc);
     }
+    // codeql[js/clear-text-storage-of-sensitive-data]: Local-first invoices/estimates on device by design.
     localStorage.setItem(DOCS_KEY, JSON.stringify(docs));
     return;
   }
