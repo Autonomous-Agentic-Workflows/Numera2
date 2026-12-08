@@ -26,7 +26,9 @@ import {
   readStorageItemWithSolventlessFallback,
   resolveBusinessSnapshotFromStorage,
   shouldSkipPersistEmptySnapshot,
+  writeWebAppSetting,
   writeWebBusinessSnapshot,
+  writeWebDocumentsSnapshot,
 } from '@/services/webSnapshotStorage';
 
 let sqlite: SQLiteConnection;
@@ -363,8 +365,7 @@ export const saveDocument = async (doc: BusinessDocument): Promise<void> => {
     } else {
       docs.unshift(doc);
     }
-    // codeql[js/clear-text-storage-of-sensitive-data]: Local-first invoices/estimates on device by design.
-    localStorage.setItem(DOCS_KEY, JSON.stringify(docs));
+    writeWebDocumentsSnapshot(storage, docs);
     return;
   }
 
@@ -391,7 +392,7 @@ export const deleteDocument = async (id: string): Promise<void> => {
       docs = [];
     }
     const filtered = docs.filter((d) => d.id !== id);
-    localStorage.setItem(DOCS_KEY, JSON.stringify(filtered));
+    writeWebDocumentsSnapshot(storage, filtered);
     return;
   }
 
@@ -447,7 +448,7 @@ export const getSetting = async (key: string): Promise<string | null> => {
 
 export const setSetting = async (key: string, value: string): Promise<void> => {
   if (Capacitor.getPlatform() === 'web') {
-    localStorage.setItem(`numera_setting_${key}`, value);
+    writeWebAppSetting(webStorage(), key, value);
     return;
   }
 

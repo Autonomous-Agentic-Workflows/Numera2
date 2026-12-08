@@ -3,6 +3,7 @@ import {
   BankAccount,
   BudgetTargets,
   BusinessData,
+  BusinessDocument,
   FinancialItem,
   HistoryRecord,
   PricingItem,
@@ -455,6 +456,23 @@ export function writeWebHistorySnapshot(
   records: HistoryRecord[],
 ): void {
   storage.setItem(WEB_HISTORY_KEY, JSON.stringify(records));
+}
+
+export function writeWebDocumentsSnapshot(
+  storage: StringStorage,
+  docs: BusinessDocument[],
+): void {
+  // codeql[js/clear-text-storage-of-sensitive-data]: Local-first invoices/estimates on device by design.
+  storage.setItem(DOCS_KEY, JSON.stringify(docs));
+}
+
+export function writeWebAppSetting(
+  storage: StringStorage,
+  settingKey: string,
+  value: string,
+): void {
+  // codeql[js/clear-text-storage-of-sensitive-data]: Local-first business settings on device by design.
+  storage.setItem(`numera_setting_${settingKey}`, value);
 }
 
 export function appendWebHistoryRecord(
