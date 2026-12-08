@@ -3,8 +3,8 @@ import { describe, it } from "node:test";
 import type Stripe from "stripe";
 import {
   DuplicateStripeEventError,
-  applyEventPlanInTransaction,
   buildCheckoutCompletedPlan,
+  buildEventProcessingPlan,
   buildSubscriptionPlan,
   commitEventPlan,
   processVerifiedStripeWebhookEvent,
@@ -44,6 +44,33 @@ function validCheckoutSession(
     ...overrides,
   } as Stripe.Checkout.Session;
 }
+
+function activeSubscription(
+  overrides: Partial<Stripe.Subscription> = {},
+): Stripe.Subscription {
+  return {
+    id: "sub_1",
+    object: "subscription",
+    status: "active",
+    customer: "cus_1",
+    current_period_end: 1_800_000_000,
+    ...overrides,
+  } as Stripe.Subscription;
+}
+
+const emptyDb = {
+  collection() {
+    return {
+      doc() {
+        return {
+          async get() {
+            return { exists: false, data: () => undefined };
+          },
+        };
+      },
+    };
+  },
+};
 
 /** In-memory store mirroring transactional webhook commit semantics. */
 class MemoryWebhookStore {
@@ -112,9 +139,101 @@ describe("buildCheckoutCompletedPlan", () => {
     const plan = buildCheckoutCompletedPlan(
       checkoutEvent(session),
       session,
+      activeSubscription(),
       config,
     );
     assert.equal(plan.entitlementPatch, null);
+  });
+
+  it("does not grant when subscription is past_due", () => {
+    const session = validCheckoutSession();
+    const plan = buildCheckoutCompletedPlan(
+      checkoutEvent(session),
+      session,
+      activeSubscription({ status: "past_due" }),
+      config,
+    );
+    assert.equal(plan.entitlementPatch, null);
+  });
+});
+
+describe("checkout.session.completed Stripe re-fetch", () => {
+  it("grants when webhook payload lacks line_items but expanded retrieve matches price", async () => {
+    const webhookSession = {
+      id: "cs_webhook",
+      object: "checkout.session",
+      mode: "subscription",
+      payment_status: "paid",
+      client_reference_id: "user_1",
+      metadata: { uid: "user_1" },
+      customer: "cus_1",
+      subscription: "sub_1",
+    } as Stripe.Checkout.Session;
+
+    const stripe = {
+      checkout: {
+        sessions: {
+          retrieve: async (id: string) => {
+            assert.equal(id, "cs_webhook");
+            return validCheckoutSession({ id });
+          },
+        },
+      },
+      subscriptions: {
+        retrieve: async () => activeSubscription(),
+      },
+    } as unknown as Stripe;
+
+    const plan = await buildEventProcessingPlan(
+      emptyDb as never,
+      stripe,
+      checkoutEvent(webhookSession),
+      config,
+    );
+    assert.equal(plan.entitlementPatch?.isPro, true);
+  });
+
+  it("returns 503 on subscription re-fetch failure with no entitlement write", async () => {
+    const store = new MemoryWebhookStore();
+    const stripe = {
+      checkout: {
+        sessions: {
+          retrieve: async () => validCheckoutSession(),
+        },
+      },
+      subscriptions: {
+        retrieve: async () => {
+          throw new Error("stripe unavailable");
+        },
+      },
+    } as unknown as Stripe;
+
+    const event = checkoutEvent({
+      id: "cs_fail",
+      object: "checkout.session",
+      subscription: "sub_1",
+    } as Stripe.Checkout.Session);
+
+    const result = await processVerifiedStripeWebhookEvent(
+      {
+        collection() {
+          return {
+            doc() {
+              return { async get() { return { exists: false }; } };
+            },
+          };
+        },
+        async runTransaction() {
+          throw new Error("should not write");
+        },
+      } as never,
+      stripe,
+      event,
+      config,
+    );
+
+    assert.equal(result.status, 503);
+    assert.equal(store.entitlementWrites, 0);
   });
 });
 
@@ -125,6 +244,7 @@ describe("memory webhook idempotency", () => {
     const plan = buildCheckoutCompletedPlan(
       event,
       validCheckoutSession(),
+      activeSubscription(),
       config,
     );
 
@@ -146,6 +266,7 @@ describe("memory webhook idempotency", () => {
     const plan = buildCheckoutCompletedPlan(
       event,
       validCheckoutSession(),
+      activeSubscription(),
       config,
     );
 
@@ -173,14 +294,9 @@ describe("out-of-order subscription events", () => {
 
     const plan = buildSubscriptionPlan(
       staleActiveEvent,
-      {
-        id: "sub_1",
-        object: "subscription",
-        status: "active",
-        customer: "cus_1",
-        current_period_end: 1_800_000_000,
-      } as Stripe.Subscription,
+      activeSubscription({ status: "active" }),
       "user_1",
+      config,
     );
 
     await store.applyEvent(staleActiveEvent, plan);

@@ -22,6 +22,8 @@ import {
 } from "./authGuard";
 import { ENTITLEMENTS_COLLECTION } from "./entitlements";
 import { handleStripeWebhookHttp } from "./stripeWebhook";
+import { validateGeminiInsightRequest } from "./geminiInputValidation";
+import { requireConfiguredStripePriceId } from "./checkoutConfig";
 
 if (admin.apps.length === 0) {
   admin.initializeApp();
@@ -59,12 +61,13 @@ export const generateFinancialInsight = onRequest(
       }
 
       try {
-        const { calculations, bankBreakdown } = request.body;
-
-        if (!calculations) {
-          response.status(400).json({ error: "Missing calculation data" });
+        const validated = validateGeminiInsightRequest(request.body);
+        if (!validated.ok) {
+          response.status(validated.status).json({ error: validated.error });
           return;
         }
+
+        const { calculations, bankBreakdown } = validated;
 
         const ai = new GoogleGenAI({ apiKey });
 
@@ -142,28 +145,18 @@ export const createStripeCheckoutSession = onRequest(
         }
 
         const { successUrl, cancelUrl } = buildCheckoutRedirectUrls(validated.url);
-        const configuredPriceId = stripePriceIdParam.value().trim();
-
-        const lineItems = configuredPriceId
-          ? [{ price: configuredPriceId, quantity: 1 }]
-          : [
-              {
-                price_data: {
-                  currency: "usd",
-                  product_data: {
-                    name: "Numera Pro Annual",
-                    description: "Unlimited PDF Exports & Cloud Sync",
-                  },
-                  unit_amount: 1000,
-                  recurring: { interval: "year" as const },
-                },
-                quantity: 1,
-              },
-            ];
+        const priceConfig = requireConfiguredStripePriceId(
+          stripePriceIdParam.value(),
+        );
+        if (!priceConfig.ok) {
+          logger.error("STRIPE_PRICE_ID is not set");
+          response.status(priceConfig.status).json({ error: priceConfig.error });
+          return;
+        }
 
         const session = await stripe.checkout.sessions.create({
           payment_method_types: ["card"],
-          line_items: lineItems,
+          line_items: [{ price: priceConfig.priceId, quantity: 1 }],
           mode: "subscription",
           client_reference_id: auth.uid,
           metadata: { uid: auth.uid },

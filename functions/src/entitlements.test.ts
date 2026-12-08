@@ -6,6 +6,11 @@ import {
   buildSubscriptionPlan,
 } from "./stripeEventProcessor";
 
+const config = {
+  configuredPriceId: "price_test_numera_pro",
+  allowNoPaymentRequired: false,
+};
+
 describe("subscription entitlement patches", () => {
   it("revokes on subscription deleted plan", () => {
     const plan = buildSubscriptionPlan(
@@ -18,6 +23,7 @@ describe("subscription entitlement patches", () => {
         current_period_end: 1_700_000_000,
       } as Stripe.Subscription,
       "user_1",
+      config,
     );
     assert.equal(plan.entitlementPatch?.isPro, false);
     assert.equal(plan.entitlementPatch?.status, "canceled");

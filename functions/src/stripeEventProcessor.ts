@@ -18,6 +18,13 @@ export class DuplicateStripeEventError extends Error {
   }
 }
 
+export class StripeRefetchError extends Error {
+  constructor() {
+    super("stripe_refetch_failed");
+    this.name = "StripeRefetchError";
+  }
+}
+
 export interface EntitlementPatch {
   uid: string;
   isPro: boolean;
@@ -44,8 +51,17 @@ function periodEndTimestamp(
   return Timestamp.fromMillis(unixSeconds * 1000);
 }
 
-function subscriptionIsPro(status: Stripe.Subscription.Status): boolean {
-  return status === "active" || status === "trialing";
+function subscriptionIsPro(
+  status: Stripe.Subscription.Status,
+  config: WebhookEntitlementConfig,
+): boolean {
+  if (status === "active") {
+    return true;
+  }
+  if (status === "trialing" && config.allowNoPaymentRequired) {
+    return true;
+  }
+  return false;
 }
 
 function subscriptionStatus(
@@ -69,18 +85,23 @@ function subscriptionStatus(
 export async function retrieveAuthoritativeSubscription(
   stripe: Stripe,
   subscriptionId: string,
-  eventFallback: Stripe.Subscription,
 ): Promise<Stripe.Subscription> {
-  try {
-    return await stripe.subscriptions.retrieve(subscriptionId);
-  } catch {
-    return eventFallback;
-  }
+  return stripe.subscriptions.retrieve(subscriptionId);
+}
+
+export async function retrieveCheckoutSessionForWebhook(
+  stripe: Stripe,
+  sessionId: string,
+): Promise<Stripe.Checkout.Session> {
+  return stripe.checkout.sessions.retrieve(sessionId, {
+    expand: ["line_items.data.price"],
+  });
 }
 
 export function buildCheckoutCompletedPlan(
   event: Stripe.Event,
   session: Stripe.Checkout.Session,
+  subscription: Stripe.Subscription,
   config: WebhookEntitlementConfig,
 ): EventProcessingPlan {
   const decision = evaluateCheckoutSessionForProGrant(session, config);
@@ -93,6 +114,11 @@ export function buildCheckoutCompletedPlan(
     return empty;
   }
 
+  const isPro = subscriptionIsPro(subscription.status, config);
+  if (!isPro) {
+    return empty;
+  }
+
   const customerId =
     typeof session.customer === "string"
       ? session.customer
@@ -101,7 +127,9 @@ export function buildCheckoutCompletedPlan(
   const subscriptionId =
     typeof session.subscription === "string"
       ? session.subscription
-      : session.subscription?.id ?? null;
+      : session.subscription?.id ?? subscription.id;
+
+  const status = subscriptionStatus(subscription.status);
 
   const maps: EventProcessingPlan = {
     entitlementPatch: null,
@@ -116,10 +144,10 @@ export function buildCheckoutCompletedPlan(
   maps.entitlementPatch = {
     uid: decision.uid,
     isPro: true,
-    status: "active",
+    status,
     stripeCustomerId: customerId,
     subscriptionId,
-    currentPeriodEnd: null,
+    currentPeriodEnd: periodEndTimestamp(subscription.current_period_end),
     lastAppliedStripeEventCreated: event.created,
     lastAppliedSubscriptionId: subscriptionId,
   };
@@ -131,6 +159,7 @@ export function buildSubscriptionPlan(
   event: Stripe.Event,
   subscription: Stripe.Subscription,
   uid: string,
+  config: WebhookEntitlementConfig,
 ): EventProcessingPlan {
   const customerId =
     typeof subscription.customer === "string"
@@ -141,7 +170,7 @@ export function buildSubscriptionPlan(
   return {
     entitlementPatch: {
       uid,
-      isPro: subscriptionIsPro(subscription.status),
+      isPro: subscriptionIsPro(subscription.status, config),
       status,
       stripeCustomerId: customerId,
       subscriptionId: subscription.id,
@@ -213,20 +242,55 @@ export async function buildEventProcessingPlan(
   config: WebhookEntitlementConfig,
 ): Promise<EventProcessingPlan> {
   switch (event.type) {
-    case "checkout.session.completed":
-      return buildCheckoutCompletedPlan(
-        event,
-        event.data.object as Stripe.Checkout.Session,
-        config,
-      );
+    case "checkout.session.completed": {
+      const eventSession = event.data.object as Stripe.Checkout.Session;
+      let session: Stripe.Checkout.Session;
+      try {
+        session = await retrieveCheckoutSessionForWebhook(
+          stripe,
+          eventSession.id,
+        );
+      } catch {
+        throw new StripeRefetchError();
+      }
+
+      const subscriptionId =
+        typeof session.subscription === "string"
+          ? session.subscription
+          : session.subscription?.id;
+
+      if (!subscriptionId) {
+        return {
+          entitlementPatch: null,
+          customerMaps: [],
+          subscriptionMaps: [],
+        };
+      }
+
+      let subscription: Stripe.Subscription;
+      try {
+        subscription = await retrieveAuthoritativeSubscription(
+          stripe,
+          subscriptionId,
+        );
+      } catch {
+        throw new StripeRefetchError();
+      }
+
+      return buildCheckoutCompletedPlan(event, session, subscription, config);
+    }
     case "customer.subscription.updated":
     case "customer.subscription.deleted": {
       const eventSub = event.data.object as Stripe.Subscription;
-      const subscription = await retrieveAuthoritativeSubscription(
-        stripe,
-        eventSub.id,
-        eventSub,
-      );
+      let subscription: Stripe.Subscription;
+      try {
+        subscription = await retrieveAuthoritativeSubscription(
+          stripe,
+          eventSub.id,
+        );
+      } catch {
+        throw new StripeRefetchError();
+      }
       const customerId =
         typeof subscription.customer === "string"
           ? subscription.customer
@@ -243,7 +307,7 @@ export async function buildEventProcessingPlan(
           subscriptionMaps: [],
         };
       }
-      return buildSubscriptionPlan(event, subscription, uid);
+      return buildSubscriptionPlan(event, subscription, uid, config);
     }
     case "invoice.payment_failed": {
       const invoice = event.data.object as Stripe.Invoice;
@@ -408,7 +472,10 @@ export async function processVerifiedStripeWebhookEvent(
   let plan: EventProcessingPlan;
   try {
     plan = await buildEventProcessingPlan(db, stripe, event, config);
-  } catch {
+  } catch (error: unknown) {
+    if (error instanceof StripeRefetchError) {
+      return { status: 503, body: "Service unavailable" };
+    }
     return { status: 503, body: "Service unavailable" };
   }
 
