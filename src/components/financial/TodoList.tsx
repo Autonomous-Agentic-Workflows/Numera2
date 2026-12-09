@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Trash2, CheckCircle2, Circle, ListTodo } from 'lucide-react';
-import { TodoItem } from '../types';
-import { loadTodos, addTodo, toggleTodo, deleteTodo } from '../services/todoService';
-import { triggerHaptic } from '../services/hapticService';
+import { TodoItem } from '@/types';
+import { loadTodos, addTodo, toggleTodo, deleteTodo } from '@/services/todoService';
+import { triggerHaptic } from '@/services/hapticService';
 import { ImpactStyle } from '@capacitor/haptics';
 
 interface TodoListProps {

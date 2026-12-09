@@ -128,68 +128,41 @@ const CashFlowForecast: React.FC = () => {
         <div className="h-64">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={forecastData}>
-              <XAxis 
-                dataKey="label" 
+              <XAxis
+                dataKey="label"
                 stroke="#000"
-<<<<<<< HEAD
-                style={{ fontSize: '12px', fontWeight: 'bold' }}
-              />
-              <YAxis 
-                stroke="#000"
-                style={{ fontSize: '12px', fontWeight: 'bold' }}
-                tickFormatter={(value) => `$${(value / 1000).toFixed(0)}k`}
-              />
-              <Tooltip 
-                formatter={(value: number) => [`$${value.toLocaleString()}`, 'Balance']}
-                contentStyle={{ 
-                  border: '2px solid black', 
-                  backgroundColor: 'white',
-                  fontFamily: 'monospace',
-                  fontWeight: 'bold'
-                }}
-              />
-              <ReferenceLine y={5000} stroke="#ef4444" strokeDasharray="3 3" />
-              <Bar 
-                dataKey="balance" 
-                fill="#000000"
-=======
                 style={{ fontSize: '12px', fontWeight: 'bold', fontFamily: 'Roboto Mono' }}
               />
-              <YAxis 
+              <YAxis
                 stroke="#000"
                 style={{ fontSize: '12px', fontWeight: 'bold', fontFamily: 'Roboto Mono' }}
                 tickFormatter={(value) => `$${(value / 1000).toFixed(0)}k`}
               />
-              <Tooltip 
+              <Tooltip
                 formatter={(value: number) => [`$${value.toLocaleString()}`, 'Projected Balance']}
-                contentStyle={{ 
-                  border: '2px solid black', 
+                contentStyle={{
+                  border: '2px solid black',
                   backgroundColor: 'white',
                   fontFamily: 'Roboto Mono',
                   fontWeight: 'bold',
-                  borderRadius: 0
+                  borderRadius: 0,
                 }}
               />
-              <ReferenceLine 
-                y={5000} 
-                stroke="#ef4444" 
-                strokeDasharray="5 5" 
+              <ReferenceLine
+                y={5000}
+                stroke="#ef4444"
+                strokeDasharray="5 5"
                 strokeWidth={2}
-                label={{ 
-                  value: 'Safety Threshold ($5k)', 
-                  position: 'insideTopRight', 
+                label={{
+                  value: 'Safety Threshold ($5k)',
+                  position: 'insideTopRight',
                   fill: '#ef4444',
                   fontSize: 11,
                   fontWeight: 'bold',
-                  fontFamily: 'Roboto Mono'
+                  fontFamily: 'Roboto Mono',
                 }}
               />
-              <Bar 
-                dataKey="balance" 
-                fill="#000000"
-                radius={[4, 4, 0, 0]}
->>>>>>> 77ba376b604355ede97c1706d992f9306b3b7b4a
-              />
+              <Bar dataKey="balance" fill="#000000" radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>

@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { Decimal } from 'decimal.js';
 import { 
   ArrowRightLeft, 
   Wallet, 
@@ -20,49 +19,49 @@ import {
   Save,
   Shield,
   FileText,
-  Wrench
+  Wrench,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 import { BarChart, Bar, XAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 import { Capacitor } from '@capacitor/core';
 import { Keyboard } from '@capacitor/keyboard';
 
-import { FinancialItem, BusinessData, CalculationResult, BankAccount, AccountType, Transaction, HistoryRecord } from './types';
-<<<<<<<< HEAD:src/App.tsx
+import {
+  FinancialItem,
+  BusinessData,
+  CalculationResult,
+  BankAccount,
+  AccountType,
+  Transaction,
+  HistoryRecord,
+  BudgetTargets,
+  PricingItem,
+} from './types';
+import BusinessTools from '../components/BusinessTools';
 import FinancialInput from './components/financial/FinancialInput';
 import BankInput from './components/financial/BankInput';
 import RecurringTransactions from './components/financial/RecurringTransactions';
 import ToolsModal from './components/ToolsModal';
-========
-import FinancialInput from './components/FinancialInput';
-import BankInput from './components/BankInput';
-import RecurringTransactions from './components/RecurringTransactions';
-import TodoList from './components/TodoList';
-import ToolsMenu from './components/ToolsMenu';
-import PricingSheet from './components/PricingSheet';
-import HourlyRateCalculator from './components/HourlyRateCalculator';
-import CashFlowForecast from './components/CashFlowForecast';
->>>>>>>> 77ba376b604355ede97c1706d992f9306b3b7b4a:App.tsx
 import { generateFinancialInsight } from './services/geminiService';
 import { APP_CONFIG } from './config/constants';
-import { initiateCheckout, getFormattedPrice } from './services/paymentService';
+import { openStripePaymentLink, getFormattedPrice } from './services/paymentService';
+import { fetchServerProEntitlement } from './services/entitlementService';
 import { triggerHaptic } from './services/hapticService';
 import { ImpactStyle } from '@capacitor/haptics';
-import { setupDatabase, loadSnapshot, saveSnapshot, saveHistoryRecord, getHistoryRecords } from './services/databaseService';
+import {
+  setupDatabase,
+  loadSnapshot,
+  saveSnapshot,
+  saveHistoryRecord,
+  getHistoryRecords,
+  resetAllLocalData,
+} from './services/databaseService';
+import { createEmptyBusinessData } from './services/webSnapshotStorage';
+import { calculateBusinessMetrics, splitBusinessLists } from './utils/businessCalculations';
 import { processPendingRecurring } from './services/recurringService';
 
-const INITIAL_DATA: BusinessData = {
-  transactions: [
-    { id: 'ar1', name: 'Pending Invoice #1024', amount: 8500, type: 'INCOME', date_occurred: new Date().toISOString() },
-    { id: 'ar2', name: 'Consulting Retainer', amount: 3200, type: 'INCOME', date_occurred: new Date().toISOString() },
-    { id: 'ap1', name: 'Office Rent', amount: 2200, type: 'EXPENSE', date_occurred: new Date().toISOString() },
-    { id: 'ap2', name: 'SaaS Subscriptions', amount: 450, type: 'EXPENSE', date_occurred: new Date().toISOString() },
-  ],
-  accounts: [
-    { id: 'cc1', name: 'Business Amex', bankName: 'Amex', type: AccountType.CREDIT, amount: 1850 },
-    { id: '1', name: 'Operating', bankName: 'Chase', type: AccountType.CHECKING, amount: 28000 },
-    { id: '2', name: 'Tax Savings', bankName: 'Chase', type: AccountType.SAVINGS, amount: 12000 },
-  ]
-};
+const EMPTY_DATA = createEmptyBusinessData();
 
 // --- LEGAL MODAL COMPONENT ---
 const LegalModal = ({ type, onClose }: { type: 'privacy' | 'terms', onClose: () => void }) => {
@@ -120,24 +119,27 @@ const LegalModal = ({ type, onClose }: { type: 'privacy' | 'terms', onClose: () 
 };
 
 // --- PAYWALL COMPONENT ---
-const PaywallModal = ({ onClose, onSuccess }: { onClose: () => void, onSuccess: () => void }) => {
+const PaywallModal = ({
+  onClose,
+  onPaymentLinkOpened,
+}: {
+  onClose: () => void;
+  onPaymentLinkOpened: () => void;
+}) => {
   const [loading, setLoading] = useState(false);
 
   const handleSubscribe = async () => {
     try {
         setLoading(true);
         await triggerHaptic(ImpactStyle.Heavy);
-        
-        // Simulating the checkout flow here. 
-        // If Stripe is configured, this will redirect away from the page.
-        // If Mock is configured, it will return success immediately.
-        const result = await initiateCheckout(APP_CONFIG.pricing.annualPrice, APP_CONFIG.pricing.currency);
-        
-        if (result.success) {
-            onSuccess();
+
+        const result = await openStripePaymentLink();
+
+        if (result.opened) {
+            onPaymentLinkOpened();
             onClose();
         } else {
-            throw new Error(result.error || "Payment initiation failed");
+            throw new Error(result.error || "Payment link could not be opened");
         }
     } catch (error) {
         console.error("Payment cancelled or failed", error);
@@ -281,8 +283,9 @@ const HistoryModal = ({ onClose, history }: { onClose: () => void, history: Hist
 // --- MAIN APP COMPONENT ---
 function App() {
   const [isInitialized, setIsInitialized] = useState(false);
-  const [data, setData] = useState<BusinessData>(INITIAL_DATA);
+  const [data, setData] = useState<BusinessData>(EMPTY_DATA);
   const [isPro, setIsPro] = useState(false);
+  const [proActivationPending, setProActivationPending] = useState(false);
   const [history, setHistory] = useState<HistoryRecord[]>([]);
   
   // Freemium limits for FREE users
@@ -290,14 +293,16 @@ function App() {
   const FREE_AI_INSIGHTS_LIMIT = 1; // 1 free AI insight per month
   const FREE_ACCOUNTS_LIMIT = 3; // Max 3 bank accounts
 
-  const handleProUpgrade = () => {
-    setIsPro(true);
-    localStorage.setItem('numera_pro_status', 'true');
-    // Remove query param without refreshing to keep URL clean
+  const clearPaymentQueryParams = () => {
     if (window.history.pushState) {
-        const newurl = window.location.protocol + "//" + window.location.host + window.location.pathname;
-        window.history.pushState({path:newurl},'',newurl);
+      const newurl = window.location.protocol + "//" + window.location.host + window.location.pathname;
+      window.history.pushState({ path: newurl }, '', newurl);
     }
+  };
+
+  const handlePaymentLinkOpened = () => {
+  // TODO(security): Grant Pro only after fetchServerProEntitlement() confirms a server-written entitlement.
+    setProActivationPending(true);
   };
 
   // Reset AI insights counter monthly
@@ -332,33 +337,28 @@ function App() {
           const savedData = await loadSnapshot();
           if (savedData) {
             setData(savedData);
+          } else {
+            setData(createEmptyBusinessData());
           }
           
-          // 3. Load Pro Status (Local)
-          const savedProStatus = localStorage.getItem('numera_pro_status');
-          if (savedProStatus === 'true') {
-            setIsPro(true);
-          }
+          // 3. Pro entitlement — server-verified only (no localStorage / URL grants).
+          const serverPro = await fetchServerProEntitlement();
+          setIsPro(serverPro);
 
-          // 4. Check for Stripe Redirects (Success or Cancel)
+          // 4. Stripe return params: informational only until webhook entitlements exist.
           const params = new URLSearchParams(window.location.search);
           const paymentSuccess = params.get('payment_success');
+          const sessionId = params.get('session_id');
           const paymentCanceled = params.get('payment_canceled');
 
-          if (paymentSuccess === 'true') {
-             setIsPro(true);
-             localStorage.setItem('numera_pro_status', 'true');
-             alert("Thank you! Pro features have been unlocked successfully.");
+          if (paymentSuccess === 'true' || sessionId) {
+            setProActivationPending(true);
           } else if (paymentCanceled === 'true') {
              alert("Payment was canceled. No charges were made.");
           }
 
-          // Clean URL parameters if present
-          if (paymentSuccess || paymentCanceled) {
-             if (window.history.pushState) {
-                 const newurl = window.location.protocol + "//" + window.location.host + window.location.pathname;
-                 window.history.pushState({path:newurl},'',newurl);
-             }
+          if (paymentSuccess || sessionId || paymentCanceled) {
+            clearPaymentQueryParams();
           }
 
           // 5. Load History
@@ -399,14 +399,8 @@ function App() {
   const [showPaywall, setShowPaywall] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [showRecurring, setShowRecurring] = useState(false);
-<<<<<<<< HEAD:src/App.tsx
   const [showTools, setShowTools] = useState(false);
-========
-  const [showTodo, setShowTodo] = useState(false);
-  const [showPricing, setShowPricing] = useState(false);
-  const [showHourlyRate, setShowHourlyRate] = useState(false);
-  const [showCashForecast, setShowCashForecast] = useState(false);
->>>>>>>> 77ba376b604355ede97c1706d992f9306b3b7b4a:App.tsx
+  const [isToolsExpanded, setIsToolsExpanded] = useState(false);
   const [legalView, setLegalView] = useState<'privacy' | 'terms' | null>(null);
 
   // Persistence: Auto-save when data changes
@@ -416,51 +410,19 @@ function App() {
     }
   }, [data, isInitialized]);
 
-  // Derived State
-  const accountsReceivable = data.transactions.filter(t => t.type === 'INCOME');
-  const accountsPayable = data.transactions.filter(t => t.type === 'EXPENSE');
-  const bankAccounts = data.accounts.filter(a => a.type !== AccountType.CREDIT);
-  const creditCards = data.accounts.filter(a => a.type === AccountType.CREDIT);
+  const {
+    accountsReceivable,
+    accountsPayable,
+    bankAccounts,
+    creditCards,
+    monthlyOverhead,
+    annualOverhead,
+  } = useMemo(() => splitBusinessLists(data), [data]);
 
-  // Calculations
-  const calculations: CalculationResult = useMemo(() => {
-    const sumItems = (items: {amount: number}[]) => 
-      items.reduce((acc, i) => acc.plus(new Decimal(i.amount || 0)), new Decimal(0));
-
-    const totalAR = sumItems(accountsReceivable);
-    const totalAP = sumItems(accountsPayable);
-    const totalCredit = sumItems(creditCards);
-    const totalBank = sumItems(bankAccounts);
-
-    const bankBreakdown: Record<string, number> = {};
-    bankAccounts.forEach(acc => {
-      const name = acc.bankName || 'Other';
-      const current = new Decimal(bankBreakdown[name] || 0);
-      bankBreakdown[name] = current.plus(acc.amount || 0).toNumber();
-    });
-
-    const netReceivables = totalAR.minus(totalAP);
-    const netBank = totalBank.minus(totalCredit);
-    
-    const bneStrict = netReceivables.minus(netBank);
-    const bneEquity = netReceivables.plus(netBank);
-
-    const bne = useStrictFormula ? bneStrict : bneEquity;
-    const operator = useStrictFormula ? '-' : '+';
-    const bneFormulaStr = `(AR - AP) ${operator} (B - C)`;
-
-    return {
-      totalAR: totalAR.toNumber(),
-      totalAP: totalAP.toNumber(),
-      totalCredit: totalCredit.toNumber(),
-      totalBank: totalBank.toNumber(),
-      bankBreakdown,
-      netReceivables: netReceivables.toNumber(),
-      netBank: netBank.toNumber(),
-      bne: bne.toNumber(),
-      bneFormulaStr
-    };
-  }, [accountsReceivable, accountsPayable, creditCards, bankAccounts, useStrictFormula]);
+  const calculations: CalculationResult = useMemo(
+    () => calculateBusinessMetrics(data, useStrictFormula),
+    [data, useStrictFormula],
+  );
 
   // Handlers
   const handleUpdateTransactions = (type: 'INCOME' | 'EXPENSE', items: FinancialItem[]) => {
@@ -472,6 +434,34 @@ function App() {
     })) as Transaction[];
     
     setData(prev => ({ ...prev, transactions: [...others, ...updated] }));
+  };
+
+  const handleUpdateMonthly = (items: FinancialItem[]) => {
+    setData((prev) => ({ ...prev, monthlyOverhead: items }));
+  };
+
+  const handleUpdateAnnual = (items: FinancialItem[]) => {
+    setData((prev) => ({ ...prev, annualOverhead: items }));
+  };
+
+  const handleUpdatePricing = (items: PricingItem[]) => {
+    setData((prev) => ({ ...prev, pricingSheet: items }));
+  };
+
+  const handleRecordTransaction = (tx: Transaction) => {
+    setData((prev) => ({
+      ...prev,
+      transactions: [...prev.transactions, tx],
+    }));
+  };
+
+  const handleUpdateTargets = (targets: BudgetTargets) => {
+    setData((prev) => ({ ...prev, targets }));
+  };
+
+  const toggleTools = () => {
+    triggerHaptic(ImpactStyle.Medium);
+    setIsToolsExpanded((prev) => !prev);
   };
 
   const handleUpdateBanks = (items: BankAccount[]) => {
@@ -559,10 +549,9 @@ function App() {
   const handleClearData = async () => {
     await triggerHaptic(ImpactStyle.Heavy);
     if (window.confirm("Are you sure you want to clear all data? This cannot be undone.")) {
-      setData({ transactions: [], accounts: [] });
-      if (Capacitor.getPlatform() === 'web') {
-        localStorage.removeItem('numera_web_db');
-      }
+      await resetAllLocalData();
+      setData(createEmptyBusinessData());
+      setHistory([]);
     }
   };
 
@@ -612,7 +601,7 @@ function App() {
       {showPaywall && (
         <PaywallModal 
             onClose={() => setShowPaywall(false)} 
-            onSuccess={handleProUpgrade} 
+            onPaymentLinkOpened={handlePaymentLinkOpened}
         />
       )}
 
@@ -639,6 +628,11 @@ function App() {
                 {APP_CONFIG.branding.name}
               </h1>
               {isPro && <div className="bg-black text-white px-2 py-0.5 text-xs font-bold uppercase rounded-sm flex items-center gap-1"><Crown size={12}/> PRO</div>}
+              {!isPro && proActivationPending && (
+                <div className="bg-amber-100 text-amber-900 border-2 border-amber-600 px-2 py-0.5 text-xs font-bold uppercase rounded-sm">
+                  If you completed checkout, Pro will activate once your payment is confirmed
+                </div>
+              )}
             </div>
             <p className="text-sm md:text-lg font-medium text-black">{APP_CONFIG.branding.description}</p>
           </div>
@@ -660,7 +654,6 @@ function App() {
                  <RefreshCcw size={18} />
                  Recurring
                </button>
-<<<<<<<< HEAD:src/App.tsx
                <button
                  onClick={() => setShowTools(true)}
                  className="flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-3 bg-green-600 text-white font-bold uppercase text-sm border-2 border-black hover:bg-green-700 transition-all"
@@ -668,16 +661,6 @@ function App() {
                  <Wrench size={18} />
                  Tools
                </button>
-========
-               <ToolsMenu 
-                 onToolSelect={(tool) => {
-                   if (tool === 'todo') setShowTodo(true);
-                   else if (tool === 'pricing') setShowPricing(true);
-                   else if (tool === 'hourly') setShowHourlyRate(true);
-                   else if (tool === 'forecast') setShowCashForecast(true);
-                 }}
-               />
->>>>>>>> 77ba376b604355ede97c1706d992f9306b3b7b4a:App.tsx
                <button
                  onClick={handleLogBalance}
                  className="flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-3 bg-black text-white font-bold uppercase text-sm border-2 border-transparent hover:bg-brand-blue hover:shadow-swiss transition-all"
@@ -795,10 +778,22 @@ function App() {
               onUpdate={(items) => handleUpdateTransactions('INCOME', items)}
               icon={<ArrowRightLeft className="text-black" size={24} />}
             />
-             <FinancialInput
-              title="Accounts Payable"
+            <FinancialInput
+              title="Accounts Payable (One-Off)"
               items={accountsPayable}
               onUpdate={(items) => handleUpdateTransactions('EXPENSE', items)}
+              icon={<Wallet className="text-black" size={24} />}
+            />
+            <FinancialInput
+              title="Monthly Overhead"
+              items={monthlyOverhead}
+              onUpdate={handleUpdateMonthly}
+              icon={<Wallet className="text-brand-blue" size={24} />}
+            />
+            <FinancialInput
+              title="Annual Overhead"
+              items={annualOverhead}
+              onUpdate={handleUpdateAnnual}
               icon={<Wallet className="text-black" size={24} />}
             />
           </div>
@@ -872,6 +867,48 @@ function App() {
           </div>
         </div>
 
+        <div className="space-y-6">
+          <button
+            type="button"
+            onClick={toggleTools}
+            className="w-full flex items-center justify-between group py-2 border-b-2 border-black/10 hover:border-black transition-all"
+          >
+            <div className="flex items-center gap-2">
+              <Wrench
+                size={20}
+                className={`${isToolsExpanded ? 'text-brand-blue' : 'text-gray-400'} group-hover:text-brand-blue transition-colors`}
+              />
+              <h2
+                className={`text-xl font-extrabold uppercase tracking-tight ${isToolsExpanded ? 'text-black' : 'text-gray-400'} group-hover:text-black transition-colors`}
+              >
+                Sales & Billing Tools
+              </h2>
+            </div>
+            <div className="p-1 border-2 border-transparent group-hover:border-black transition-all">
+              {isToolsExpanded ? <ChevronUp size={24} /> : <ChevronDown size={24} />}
+            </div>
+          </button>
+
+          {isToolsExpanded && (
+            <div className="animate-in fade-in slide-in-from-top-4 duration-300">
+              <BusinessTools
+                isPro={isPro}
+                onShowPaywall={() => setShowPaywall(true)}
+                onRecordToAR={handleRecordTransaction}
+                targets={data.targets}
+                actuals={{
+                  ar: calculations.totalAR,
+                  ap: calculations.totalAP,
+                  credit: calculations.totalCredit,
+                }}
+                onUpdateTargets={handleUpdateTargets}
+                pricingSheet={data.pricingSheet}
+                onUpdatePricing={handleUpdatePricing}
+              />
+            </div>
+          )}
+        </div>
+
         {/* Modals */}
         {showRecurring && (
           <RecurringTransactions
@@ -881,40 +918,11 @@ function App() {
           />
         )}
 
-<<<<<<<< HEAD:src/App.tsx
         {showTools && (
           <ToolsModal
             isPro={isPro}
             onUpgradeClick={() => { setShowTools(false); setShowPaywall(true); }}
             onClose={() => setShowTools(false)}
-========
-        {showTodo && (
-          <TodoList
-            isPro={isPro}
-            onUpgradeClick={() => { setShowTodo(false); setShowPaywall(true); }}
-            onClose={() => setShowTodo(false)}
-          />
-        )}
-
-        {showPricing && (
-          <PricingSheet
-            onClose={() => setShowPricing(false)}
-          />
-        )}
-
-        {showHourlyRate && (
-          <HourlyRateCalculator
-            onClose={() => setShowHourlyRate(false)}
-          />
-        )}
-
-        {showCashForecast && (
-          <CashFlowForecast
-            currentBNE={result.bne}
-            isPro={isPro}
-            onUpgradeClick={() => { setShowCashForecast(false); setShowPaywall(true); }}
-            onClose={() => setShowCashForecast(false)}
->>>>>>>> 77ba376b604355ede97c1706d992f9306b3b7b4a:App.tsx
           />
         )}
 

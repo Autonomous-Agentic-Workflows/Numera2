@@ -19,11 +19,19 @@
     "allowJs": true,
     "jsx": "react-jsx",
     "paths": {
-      "@/*": [
-        "./*"
-      ]
+      "@/*": ["./src/*"]
     },
     "allowImportingTsExtensions": true,
     "noEmit": true
-  }
+  },
+  "include": [
+    "src",
+    "components/BusinessTools.tsx",
+    "components/BudgetPlanner.tsx",
+    "components/PricingCalculator.tsx"
+  ],
+  "exclude": [
+    "src/components/payment/**",
+    "src/config/firebase.ts"
+  ]
 }

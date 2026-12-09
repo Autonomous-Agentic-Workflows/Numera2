@@ -4,10 +4,7 @@ import { Decimal } from 'decimal.js';
 import { FinancialItem } from '@/types';
 import { triggerHaptic } from '@/services/hapticService';
 import { ImpactStyle } from '@capacitor/haptics';
-<<<<<<<< HEAD:src/components/financial/FinancialInput.tsx
 import { parseAmount, sanitizeText } from '@/utils/validation';
-========
->>>>>>>> 77ba376b604355ede97c1706d992f9306b3b7b4a:components/FinancialInput.tsx
 
 interface FinancialInputProps {
   title: string;

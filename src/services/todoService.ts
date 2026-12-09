@@ -1,10 +1,23 @@
 import { TodoItem } from '../types';
+import {
+  readStorageItemWithSolventlessFallback,
+  SOLVENTLESS_TODOS_KEY,
+  TODOS_KEY,
+} from './webSnapshotStorage';
 
-const STORAGE_KEY = 'numera_todos';
+const memoryStorageAdapter = {
+  getItem: (key: string) => localStorage.getItem(key),
+  setItem: (key: string, value: string) => localStorage.setItem(key, value),
+  removeItem: (key: string) => localStorage.removeItem(key),
+};
 
 export const loadTodos = (): TodoItem[] => {
   try {
-    const stored = localStorage.getItem(STORAGE_KEY);
+    const stored = readStorageItemWithSolventlessFallback(
+      memoryStorageAdapter,
+      TODOS_KEY,
+      SOLVENTLESS_TODOS_KEY,
+    );
     if (!stored) return [];
     return JSON.parse(stored);
   } catch (error) {
@@ -15,7 +28,7 @@ export const loadTodos = (): TodoItem[] => {
 
 export const saveTodos = (todos: TodoItem[]): void => {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(todos));
+    localStorage.setItem(TODOS_KEY, JSON.stringify(todos));
   } catch (error) {
     console.error('Failed to save todos:', error);
   }
