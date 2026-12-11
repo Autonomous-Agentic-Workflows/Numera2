@@ -52,6 +52,8 @@ Copy `.env.local.example` to `.env.local` (names only; never commit values):
 - `VITE_FIREBASE_PROJECT_ID`
 - `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID`, `VITE_RECAPTCHA_SITE_KEY`: read in `src/config/firebase.ts` but not listed in `.env.local.example`
 
+Note: no source file imports `src/config/firebase.ts` today (only docs reference it, per GitHub code search), so these Firebase variables have no effect until that module is wired in.
+
 `.env.local.example` also lists `VITE_GEMINI_API_KEY` and `VITE_STRIPE_PUBLIC_KEY`, but neither is read anywhere in the code. Gemini is called through a Firebase Functions endpoint (`/api/generateFinancialInsight`) and payments use a Stripe Payment Link. The Vite config reads a `GEMINI_API_KEY` (no `VITE_` prefix) from env files and exposes it as `process.env.GEMINI_API_KEY`.
 
 Variables prefixed `VITE_` are embedded in the client bundle, so only public or restricted keys belong there.
@@ -64,7 +66,7 @@ npm run build     # vite build -> dist/
 npm run preview   # preview the production build
 ```
 
-Scripts come from `package.json`; not executed while writing this README (unverified). No test or lint scripts exist.
+Scripts come from `package.json`. No test or lint scripts exist.
 
 ## Deploy
 
