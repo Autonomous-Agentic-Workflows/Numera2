@@ -23,6 +23,9 @@
     "react-is": "^19.2.3",
     "recharts": "^3.5.1"
   },
+  "overrides": {
+    "es-toolkit": "1.54.0"
+  },
   "devDependencies": {
     "@types/node": "^22.14.0",
     "@vitejs/plugin-react": "^5.0.0",
